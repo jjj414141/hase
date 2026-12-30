@@ -1,0 +1,2795 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>하성부터 서울까지 — 리얼 입시 시뮬레이터</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * { font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif; }
+    body { background: #f1f5f9; color: #0f172a; }
+    .navy-grad { background: linear-gradient(135deg, #1e293b 0%, #312e81 100%); }
+    .card-shadow { box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.08); }
+    .btn-press { transition: transform 0.08s ease, box-shadow 0.15s ease; }
+    .btn-press:active:not(:disabled) { transform: scale(0.98); }
+    .modal-backdrop { background: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px); }
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.94) translateY(10px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop { animation: popIn 0.22s ease-out forwards; }
+    @keyframes ring {
+      0%, 100% { transform: rotate(0deg); }
+      20% { transform: rotate(-12deg); }
+      40% { transform: rotate(12deg); }
+      60% { transform: rotate(-8deg); }
+      80% { transform: rotate(8deg); }
+    }
+    .animate-ring { animation: ring 0.6s ease-in-out infinite; }
+    .kan-badge-9, .kan-badge-8 { background: #059669; color: #fff; }
+    .kan-badge-7, .kan-badge-6 { background: #2563eb; color: #fff; }
+    .kan-badge-5, .kan-badge-4 { background: #d97706; color: #fff; }
+    .kan-badge-3, .kan-badge-2, .kan-badge-1 { background: #e11d48; color: #fff; }
+    .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+
+<!-- ===================================================================== -->
+<!--                         MAIN APP CONTAINER                            -->
+<!-- ===================================================================== -->
+<div id="app" class="max-w-5xl mx-auto px-3 sm:px-5 py-4 sm:py-6"></div>
+
+<!-- 모달 루트 -->
+<div id="modal-root" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop"></div>
+
+<!-- 토스트 알림 -->
+<div id="toast-root" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+<script>
+// =========================================================================
+// 1. 데이터 모듈 (추후 학원·동아리·인강·대학·이벤트를 여기서 손쉽게 확장)
+// =========================================================================
+
+const ARCHETYPES = [
+  {
+    id: 'diligent',
+    name: '성실한 교과형',
+    desc: '수업 집중과 내신 관리의 달인. 의지력이 높고 안정적.',
+    badge: '내신 특화',
+    color: 'emerald',
+    stats: { kor: 58, math: 56, eng: 60, inq: 56, saenggibu: 30, stamina: 78, stress: 15, willpower: 80, money: 120, nonsul: 45 }
+  },
+  {
+    id: 'csat',
+    name: '잠재력 정시형',
+    desc: '단기 암기보다 사고력·모고에 강한 타입. 폭발력 최고.',
+    badge: '수능 특화',
+    color: 'indigo',
+    stats: { kor: 64, math: 64, eng: 55, inq: 60, saenggibu: 18, stamina: 82, stress: 12, willpower: 68, money: 120, nonsul: 58 }
+  },
+  {
+    id: 'balance',
+    name: '밸런스 올라운더',
+    desc: '내신·생기부·멘탈 모두 준수한 안정적 육각형 인재.',
+    badge: '올라운더',
+    color: 'sky',
+    stats: { kor: 56, math: 56, eng: 56, inq: 56, saenggibu: 28, stamina: 84, stress: 10, willpower: 72, money: 130, nonsul: 50 }
+  },
+  {
+    id: 'youth',
+    name: '자유로운 청춘형',
+    desc: '체력과 인싸력 최강! 하지만 낮은 의지력은 주의.',
+    badge: '멘탈/청춘',
+    color: 'amber',
+    stats: { kor: 48, math: 46, eng: 52, inq: 48, saenggibu: 22, stamina: 95, stress: 5, willpower: 52, money: 140, nonsul: 44 }
+  }
+];
+
+const MAJORS = [
+  { id: 'ENG', label: '이공/AI' },
+  { id: 'MEDICAL', label: '의약/보건' },
+  { id: 'SCIENCE', label: '자연/생명' },
+  { id: 'HUMANITIES', label: '인문/사회' },
+  { id: 'BIZ', label: '경영/미디어' },
+  { id: 'EDU', label: '교육' },
+  { id: 'ART', label: '예술/디자인' },
+  { id: 'SPORTS', label: '체육' },
+  { id: 'UNDECIDED', label: '아직 미정' }
+];
+
+// 창체 동아리 13종 (입시·생기부 반영, 1학년 4월 필수 1개)
+const CLUBS_CREATIVE = [
+  { id: 'LOGICODE', name: '로직코드(LOGICODE)', category: '수학·AI·코딩', fields: ['ENG', 'CS', 'AI', 'MATH'], popularity: 0.78, saenggibuBoost: 6, staminaCost: 5, stressDelta: 2, desc: '알고리즘·AI 탐구와 교내 코딩 프로젝트 운영' },
+  { id: 'PRISM', name: '프리즘(PRISM)', category: '과학실험', fields: ['SCIENCE', 'ENG', 'MEDICAL'], popularity: 0.75, saenggibuBoost: 6, staminaCost: 5, stressDelta: 2, desc: '화학·물리·생명 심화 실험과 탐구보고서 작성' },
+  { id: 'Vitalis', name: 'Vitalis', category: '보건·의료', fields: ['MEDICAL', 'SCIENCE'], popularity: 0.90, saenggibuBoost: 7, staminaCost: 5, stressDelta: 3, desc: '하성고 최고 인기 메디컬 동아리. 면접 경쟁 치열!' },
+  { id: 'RICOSOUND', name: 'RICOSOUND', category: '방송부', fields: ['BIZ', 'HUMANITIES', 'MEDIA'], popularity: 0.65, saenggibuBoost: 4, staminaCost: 7, stressDelta: -1, desc: '아침 방송과 교내 행사 음향 총괄. 인지도 최상' },
+  { id: 'Highlight', name: '하이라이트(Highlight)', category: '학교 홍보', fields: ['BIZ', 'MEDIA', 'HUMANITIES'], popularity: 0.60, saenggibuBoost: 4, staminaCost: 6, stressDelta: -2, desc: '입학설명회 및 홍보 영상 제작. 인맥·발표력 상승' },
+  { id: '체육볶음', name: '체육볶음', category: '종합 체육', fields: ['SPORTS'], popularity: 0.55, saenggibuBoost: 2, staminaCost: -4, stressDelta: -6, desc: '다양한 구기 종목 활동. 스트레스 해소에 최고' },
+  { id: '가온FC', name: '가온FC', category: '축구', fields: ['SPORTS'], popularity: 0.58, saenggibuBoost: 2, staminaCost: -3, stressDelta: -6, desc: '점심·주말 땀 흘리는 축구 동아리. 친목 최상' },
+  { id: '새벽별', name: '새벽별', category: '도서부', fields: ['HUMANITIES', 'EDU'], popularity: 0.45, saenggibuBoost: 4, staminaCost: 2, stressDelta: -2, desc: '체력 소모가 적고 조용히 자투리 자습하기 좋은 곳' },
+  { id: 'SNS', name: 'SNS', category: '사회문제탐구', fields: ['HUMANITIES', 'BIZ', 'LAW'], popularity: 0.55, saenggibuBoost: 5, staminaCost: 4, stressDelta: 1, desc: '시사 토론·설문조사·소논문으로 인문사회 세특 강화' },
+  { id: 'M&M', name: 'M&M', category: '경영미디어', fields: ['BIZ', 'MEDIA'], popularity: 0.62, saenggibuBoost: 5, staminaCost: 4, stressDelta: 1, desc: '마케팅·모의 창업·광고 기획 프로젝트 진행' },
+  { id: 'EDGE', name: 'EDGE', category: '교육', fields: ['EDU', 'HUMANITIES'], popularity: 0.50, saenggibuBoost: 5, staminaCost: 4, stressDelta: 0, desc: '모의 수업 시연과 학습 멘토링. 사범대 최적' },
+  { id: '미동', name: '미동', category: '미술', fields: ['ART'], popularity: 0.48, saenggibuBoost: 5, staminaCost: 5, stressDelta: -3, desc: '전시회 준비와 조형 활동. 창의력과 멘탈 케어' },
+  { id: '노고지리', name: '노고지리', category: '신문', fields: ['HUMANITIES', 'MEDIA', 'BIZ'], popularity: 0.42, saenggibuBoost: 5, staminaCost: 5, stressDelta: 1, desc: '학교 신문 취재·편집. 글쓰기 역량 대폭 상승' }
+];
+
+// 자율 동아리 2종 (선택, 대입 생기부 직접 미반영 0점, 멘탈·인맥 특화)
+const CLUBS_AUTO = [
+  { id: 'S-ATE', name: 'S-ATE', category: '밴드부', positions: ['보컬', '기타', '베이스', '드럼', '건반'], stressRelief: 10, staminaCost: 5, popularBoost: 8, desc: '축제 무대의 주인공! 생기부 미반영이지만 스트레스 폭발 해소.' },
+  { id: 'LUMINOUS', name: 'LUMINOUS', category: '댄스부', positions: ['메인댄서', '리드댄서', '안무팀'], stressRelief: 9, staminaCost: 6, popularBoost: 9, desc: '버스킹·축제 퍼포먼스 팀. 인기와 체력, 멘탈 동시 관리.' }
+];
+
+// 인강 사이트 3종 (가상/패러디 이름)
+const INGANG_SITES = [
+  { id: 'metal', name: '메탈스터디', tag: '상위권·고난도 최강', cost: 28, topBoost: 1.35, midBoost: 1.0, baseBoost: 0.85, desc: '1타 강사 라인업. 상위권 킬러 문제와 수능 실전 효율 최상 (비용 높음)' },
+  { id: 'daebak', name: '대박마이맥', tag: '가성비·수학/탐구 강점', cost: 18, topBoost: 1.15, midBoost: 1.15, baseBoost: 1.0, desc: '합리적 비용과 수학·탐구 커리. 완강 시 학습 포인트 환급 보너스!' },
+  { id: 'etoday', name: '이투데이', tag: '개념·기초 회복 특화', cost: 14, topBoost: 0.95, midBoost: 1.2, baseBoost: 1.35, desc: '탄탄한 개념 정리와 중하위권 성적 역전에 특화 (부담 최소)' }
+];
+
+// 학원 모듈 (나중에 여기에 추가하기만 하면 자동 노출)
+const ACADEMY_LIST = [
+  { id: 'haseong_clinic', name: '하성 내신 클리닉', type: '동네 내신 전문', cost: 32, staminaCost: 6, naesinBonus: 3.6, csatBonus: 1.2, antiSlack: false, seasonalOnly: false, desc: '하성고 기출 족보와 학교별 자료 집중 대비. 내신 효율 최상!' },
+  { id: 'gimpo_danga', name: '김포·일산 단과 아카데미', type: '대형 단과·모고', cost: 42, staminaCost: 11, naesinBonus: 1.0, csatBonus: 4.0, antiSlack: false, seasonalOnly: false, desc: '수능 실전 모의고사와 킬러 대비 최강. 단, 이동 체력 소모 큼.' },
+  { id: 'alltime_study', name: '올타임 관리형 독학관', type: '스카/독재', cost: 24, staminaCost: 4, naesinBonus: 1.6, csatBonus: 2.2, antiSlack: true, seasonalOnly: false, desc: '출석 체크 & 폰 수거로 의지력 부족 페널티(인강 딴짓) 완벽 방어!' },
+  { id: 'vacation_final', name: '방학 파이널 특강', type: '기간 한정 특강', cost: 48, staminaCost: 10, naesinBonus: 2.0, csatBonus: 4.8, antiSlack: true, seasonalOnly: true, desc: '방학(7~8월, 1~2월) 한정 오픈! 단기간 성적 점프업 찬스.' }
+];
+
+// 헬퍼: 대학 객체 생성기 (105개 전체를 깔끔하게 정의)
+function U(id, name, group, tier, region, ticketType, locksJeongsi, jeongsiGroup, gyogwaCut, hakjongCut, saenggibuReq, minCsat, jeongsiWeights, jeongsiCut, waitlistRate, quota, majorTag = 'GENERAL') {
+  return { id, name, group, tier, region, ticketType, locksJeongsi, jeongsiGroup, gyogwaCut, hakjongCut, saenggibuReq, minCsat, jeongsiWeights, jeongsiCut, waitlistRate, quota, majorTag };
+}
+const W_STD = { kor: 0.25, math: 0.30, eng: 0.15, inq: 0.30 };
+const W_SCI = { kor: 0.20, math: 0.35, eng: 0.15, inq: 0.30 };
+const W_HUM = { kor: 0.30, math: 0.25, eng: 0.20, inq: 0.25 };
+const W_ART = { kor: 0.35, math: 0.15, eng: 0.25, inq: 0.25 }; // 예체능 계열 정시 반영 비율 (합 = 1.0)
+
+// 실제 한국 대학 105곳 전체 데이터
+const UNIVERSITIES = [
+  // 1. 과기원·특수목적대 (15)
+  U('kaist', '한국과학기술원(KAIST)', '과기원/특수대', 'S+', '대전', 'EXTRA', false, '군외', 1.15, 1.25, 88, null, W_SCI, 96.5, 0.35, 30, 'ENG'),
+  U('gist', '광주과학기술원(GIST)', '과기원/특수대', 'S', '광주', 'EXTRA', false, '군외', 1.28, 1.40, 82, null, W_SCI, 93.5, 0.65, 25, 'ENG'),
+  U('dgist', '대구경북과학기술원(DGIST)', '과기원/특수대', 'S', '대구', 'EXTRA', false, '군외', 1.30, 1.42, 82, null, W_SCI, 93.0, 0.65, 25, 'ENG'),
+  U('unist', '울산과학기술원(UNIST)', '과기원/특수대', 'S', '울산', 'EXTRA', false, '군외', 1.25, 1.38, 84, null, W_SCI, 94.0, 0.70, 30, 'ENG'),
+  U('kentech', '한국에너지공과대학교(KENTECH)', '과기원/특수대', 'S', '전남', 'EXTRA', false, '군외', 1.32, 1.45, 82, { count: 2, maxSum: 4, inqMode: 'best1' }, W_SCI, 92.8, 0.80, 20, 'ENG'),
+  U('postech', '포항공과대학교(POSTECH)', '과기원/특수대', 'S+', '경북', 'SUSI_6', true, '군외', 1.18, 1.28, 88, null, W_SCI, 96.0, 0.40, 25, 'ENG'),
+  U('knpu', '경찰대학', '과기원/특수대', 'S', '충남', 'EXTRA', false, '군외', 1.35, 1.45, 78, null, W_HUM, 94.5, 0.30, 20, 'HUMANITIES'),
+  U('kma', '육군사관학교', '과기원/특수대', 'A', '서울', 'EXTRA', false, '군외', 1.85, 2.00, 70, null, W_STD, 85.0, 0.90, 30, 'HUMANITIES'),
+  U('kna', '해군사관학교', '과기원/특수대', 'A', '경남', 'EXTRA', false, '군외', 1.95, 2.10, 68, null, W_STD, 83.5, 0.95, 25, 'ENG'),
+  U('kafa', '공군사관학교', '과기원/특수대', 'A+', '충북', 'EXTRA', false, '군외', 1.70, 1.85, 72, null, W_STD, 88.5, 0.85, 25, 'ENG'),
+  U('afna', '국군간호사관학교', '과기원/특수대', 'A', '대전', 'EXTRA', false, '군외', 1.80, 1.95, 74, null, W_STD, 86.0, 0.70, 20, 'MEDICAL'),
+  U('karts', '한국예술종합학교', '과기원/특수대', 'S', '서울', 'EXTRA', false, '군외', 2.40, 2.60, 76, null, W_HUM, 80.0, 0.25, 20, 'ART'),
+  U('nuch', '한국전통문화대학교', '과기원/특수대', 'B', '충남', 'EXTRA', true, '군외', 2.80, 3.00, 60, null, W_HUM, 72.0, 0.60, 20, 'HUMANITIES'),
+  U('knsu', '한국체육대학교', '과기원/특수대', 'B+', '서울', 'EXTRA', true, '가', 2.50, 2.70, 65, null, W_STD, 76.0, 0.55, 25, 'SPORTS'),
+  U('knf', '한국농수산대학교', '과기원/특수대', 'B', '전북', 'EXTRA', true, '군외', 3.10, 3.30, 58, null, W_STD, 66.0, 0.50, 25, 'SCIENCE'),
+
+  // 2. 서울 주요 4년제 (27)
+  U('snu', '서울대학교', '서울 주요 4년제', 'S+', '서울', 'SUSI_6', true, '나', 1.08, 1.18, 92, { count: 3, maxSum: 7, inqMode: 'avg' }, W_STD, 97.2, 0.18, 35),
+  U('yonsei', '연세대학교', '서울 주요 4년제', 'S+', '서울', 'SUSI_6', true, '가', 1.16, 1.28, 88, { count: 2, maxSum: 4, inqMode: 'best1' }, W_STD, 95.8, 0.55, 35),
+  U('korea', '고려대학교', '서울 주요 4년제', 'S+', '서울', 'SUSI_6', true, '가', 1.15, 1.27, 88, { count: 3, maxSum: 6, inqMode: 'avg' }, W_STD, 95.8, 0.60, 35),
+  U('sogang', '서강대학교', '서울 주요 4년제', 'S', '서울', 'SUSI_6', true, '나', 1.24, 1.38, 84, { count: 3, maxSum: 7, inqMode: 'best1' }, W_STD, 94.0, 0.90, 30),
+  U('skku', '성균관대학교', '서울 주요 4년제', 'S', '서울', 'SUSI_6', true, '가', 1.22, 1.35, 85, { count: 3, maxSum: 6, inqMode: 'best1' }, W_STD, 94.4, 0.95, 35),
+  U('hanyang', '한양대학교', '서울 주요 4년제', 'S', '서울', 'SUSI_6', true, '가', 1.23, 1.36, 85, null, W_SCI, 94.2, 0.85, 35),
+  U('cau', '중앙대학교', '서울 주요 4년제', 'A+', '서울', 'SUSI_6', true, '다', 1.32, 1.48, 81, { count: 3, maxSum: 6, inqMode: 'best1' }, W_STD, 92.2, 1.90, 35),
+  U('khu', '경희대학교', '서울 주요 4년제', 'A+', '서울', 'SUSI_6', true, '가', 1.35, 1.50, 80, { count: 2, maxSum: 5, inqMode: 'best1' }, W_STD, 91.8, 0.95, 35),
+  U('hufs', '한국외국어대학교', '서울 주요 4년제', 'A+', '서울', 'SUSI_6', true, '나', 1.42, 1.56, 79, { count: 2, maxSum: 4, inqMode: 'best1' }, W_HUM, 90.5, 1.15, 30, 'HUMANITIES'),
+  U('uos', '서울시립대학교', '서울 주요 4년제', 'A+', '서울', 'SUSI_6', true, '가', 1.38, 1.52, 80, { count: 3, maxSum: 7, inqMode: 'best1' }, W_STD, 91.5, 0.85, 30),
+  U('ewha', '이화여자대학교', '서울 주요 4년제', 'A+', '서울', 'SUSI_6', true, '나', 1.34, 1.48, 82, { count: 2, maxSum: 5, inqMode: 'best1' }, W_STD, 92.0, 0.90, 30),
+  U('konkuk', '건국대학교', '서울 주요 4년제', 'A', '서울', 'SUSI_6', true, '나', 1.48, 1.65, 76, { count: 2, maxSum: 5, inqMode: 'best1' }, W_STD, 89.5, 1.25, 35),
+  U('dongguk', '동국대학교', '서울 주요 4년제', 'A', '서울', 'SUSI_6', true, '가', 1.52, 1.68, 75, null, W_STD, 88.8, 1.10, 30),
+  U('hongik', '홍익대학교', '서울 주요 4년제', 'A', '서울', 'SUSI_6', true, '다', 1.50, 1.68, 76, { count: 3, maxSum: 8, inqMode: 'best1' }, W_STD, 89.0, 2.10, 30, 'ART'),
+  U('sookmyung', '숙명여자대학교', '서울 주요 4년제', 'A', '서울', 'SUSI_6', true, '나', 1.58, 1.75, 74, { count: 2, maxSum: 5, inqMode: 'best1' }, W_HUM, 87.8, 1.05, 25),
+  U('kookmin', '국민대학교', '서울 주요 4년제', 'A', '서울', 'SUSI_6', true, '가', 1.65, 1.85, 72, { count: 2, maxSum: 6, inqMode: 'best1' }, W_STD, 86.8, 1.35, 30),
+  U('ssu', '숭실대학교', '서울 주요 4년제', 'A', '서울', 'SUSI_6', true, '다', 1.68, 1.88, 72, { count: 2, maxSum: 6, inqMode: 'best1' }, W_STD, 86.2, 2.00, 30),
+  U('sejong', '세종대학교', '서울 주요 4년제', 'A', '서울', 'SUSI_6', true, '나', 1.66, 1.85, 73, { count: 2, maxSum: 6, inqMode: 'best1' }, W_SCI, 86.5, 1.25, 30),
+  U('seoultech', '서울과학기술대학교', '서울 주요 4년제', 'A', '서울', 'SUSI_6', true, '가', 1.62, 1.80, 74, null, W_SCI, 87.2, 0.90, 30, 'ENG'),
+  U('kw', '광운대학교', '서울 주요 4년제', 'B+', '서울', 'SUSI_6', true, '가', 1.78, 1.98, 70, null, W_SCI, 84.5, 1.20, 30, 'ENG'),
+  U('mju', '명지대학교', '서울 주요 4년제', 'B+', '서울/용인', 'SUSI_6', true, '나', 1.88, 2.10, 68, null, W_STD, 82.8, 1.30, 30),
+  U('smu', '상명대학교', '서울 주요 4년제', 'B+', '서울', 'SUSI_6', true, '다', 1.92, 2.12, 67, null, W_STD, 82.0, 1.80, 25),
+  U('sungshin', '성신여자대학교', '서울 주요 4년제', 'B+', '서울', 'SUSI_6', true, '가', 1.82, 2.02, 70, { count: 2, maxSum: 7, inqMode: 'best1' }, W_HUM, 83.5, 1.15, 25),
+  U('swu', '서울여자대학교', '서울 주요 4년제', 'B+', '서울', 'SUSI_6', true, '나', 1.98, 2.18, 66, { count: 2, maxSum: 7, inqMode: 'best1' }, W_HUM, 81.0, 1.10, 25),
+  U('hansung', '한성대학교', '서울 주요 4년제', 'B', '서울', 'SUSI_6', true, '다', 2.15, 2.38, 62, null, W_STD, 78.5, 1.70, 25),
+  U('skuniv', '서경대학교', '서울 주요 4년제', 'B', '서울', 'SUSI_6', true, '다', 2.25, 2.48, 60, null, W_STD, 76.8, 1.65, 25),
+  U('syu', '삼육대학교', '서울 주요 4년제', 'B', '서울', 'SUSI_6', true, '가', 2.18, 2.40, 62, null, W_STD, 78.0, 1.25, 25),
+
+  // 3. 인천·경기권 4년제 (17)
+  U('ajou', '아주대학교', '인천·경기권 4년제', 'A', '수원', 'SUSI_6', true, '다', 1.55, 1.72, 76, null, W_SCI, 88.2, 2.15, 35),
+  U('inha', '인하대학교', '인천·경기권 4년제', 'A', '인천', 'SUSI_6', true, '다', 1.58, 1.76, 75, { count: 2, maxSum: 5, inqMode: 'best1' }, W_SCI, 87.8, 2.20, 35),
+  U('dankook', '단국대학교', '인천·경기권 4년제', 'B+', '용인/천안', 'SUSI_6', true, '다', 1.80, 2.00, 70, null, W_STD, 84.2, 1.95, 30),
+  U('kau', '한국항공대학교', '인천·경기권 4년제', 'A', '고양', 'SUSI_6', true, '나', 1.68, 1.86, 74, { count: 2, maxSum: 6, inqMode: 'best1' }, W_SCI, 86.2, 1.05, 25, 'ENG'),
+  U('gachon', '가천대학교', '인천·경기권 4년제', 'B+', '성남', 'SUSI_6', true, '가', 1.78, 1.95, 72, { count: 2, maxSum: 6, inqMode: 'best1' }, W_STD, 84.5, 1.45, 35, 'MEDICAL'),
+  U('inu', '인천대학교', '인천·경기권 4년제', 'B+', '인천', 'SUSI_6', true, '가', 1.85, 2.05, 70, { count: 2, maxSum: 7, inqMode: 'best1' }, W_STD, 83.2, 1.25, 35),
+  U('kyonggi', '경기대학교', '인천·경기권 4년제', 'B+', '수원', 'SUSI_6', true, '나', 1.95, 2.15, 68, null, W_STD, 81.5, 1.35, 30),
+  U('cuk', '가톨릭대학교', '인천·경기권 4년제', 'B+', '부천/서울', 'SUSI_6', true, '나', 1.86, 2.08, 70, { count: 2, maxSum: 7, inqMode: 'best1' }, W_STD, 83.0, 1.30, 30, 'MEDICAL'),
+  U('cha', '차의과학대학교', '인천·경기권 4년제', 'B+', '포천', 'SUSI_6', true, '다', 1.88, 2.05, 72, null, W_SCI, 82.8, 1.60, 20, 'MEDICAL'),
+  U('tuk', '한국공학대학교', '인천·경기권 4년제', 'B', '시흥', 'SUSI_6', true, '다', 2.25, 2.45, 62, null, W_SCI, 76.5, 1.75, 30, 'ENG'),
+  U('hknu', '한경국립대학교', '인천·경기권 4년제', 'B', '안성', 'SUSI_6', true, '나', 2.35, 2.55, 60, null, W_STD, 74.5, 1.15, 25),
+  U('daejin', '대진대학교', '인천·경기권 4년제', 'C+', '포천', 'SUSI_6', true, '다', 2.75, 2.95, 52, null, W_STD, 69.0, 1.50, 25),
+  U('shinhan', '신한대학교', '인천·경기권 4년제', 'C+', '의정부', 'SUSI_6', true, '가', 2.85, 3.05, 50, null, W_STD, 67.5, 1.40, 25),
+  U('hs', '한신대학교', '인천·경기권 4년제', 'C+', '오산', 'SUSI_6', true, '나', 2.78, 2.98, 52, null, W_HUM, 68.5, 1.35, 25),
+  U('hansei', '한세대학교', '인천·경기권 4년제', 'C+', '군포', 'SUSI_6', true, '가', 2.80, 3.00, 50, null, W_STD, 68.0, 1.30, 25),
+  U('ptu', '평택대학교', '인천·경기권 4년제', 'C', '평택', 'SUSI_6', true, '다', 3.05, 3.25, 48, null, W_STD, 64.5, 1.55, 25),
+  U('iccu', '인천가톨릭대학교', '인천·경기권 4년제', 'C', '인천', 'SUSI_6', true, '가', 2.95, 3.18, 50, null, W_ART, 66.0, 1.25, 20, 'ART'),
+
+  // 4. 교원대·전국 교대 (11)
+  U('knue', '한국교원대학교', '교원대/교대', 'A+', '충북', 'SUSI_6', true, '가', 1.38, 1.52, 82, null, W_HUM, 90.8, 0.70, 25, 'EDU'),
+  U('snue', '서울교육대학교', '교원대/교대', 'A+', '서울', 'SUSI_6', true, '나', 1.42, 1.55, 80, null, W_STD, 90.2, 0.50, 25, 'EDU'),
+  U('ginue', '경인교육대학교', '교원대/교대', 'A', '인천/안양', 'SUSI_6', true, '나', 1.58, 1.72, 76, null, W_STD, 87.2, 0.65, 25, 'EDU'),
+  U('cnue', '춘천교육대학교', '교원대/교대', 'B+', '강원', 'SUSI_6', true, '나', 1.75, 1.92, 72, null, W_STD, 84.0, 0.75, 20, 'EDU'),
+  U('gjue', '공주교육대학교', '교원대/교대', 'B+', '충남', 'SUSI_6', true, '나', 1.78, 1.95, 72, null, W_STD, 83.5, 0.75, 20, 'EDU'),
+  U('cje', '청주교육대학교', '교원대/교대', 'B+', '충북', 'SUSI_6', true, '나', 1.80, 1.96, 71, null, W_STD, 83.2, 0.75, 20, 'EDU'),
+  U('dnue', '대구교육대학교', '교원대/교대', 'B+', '대구', 'SUSI_6', true, '나', 1.72, 1.88, 72, null, W_STD, 84.5, 0.70, 20, 'EDU'),
+  U('bnue', '부산교육대학교', '교원대/교대', 'B+', '부산', 'SUSI_6', true, '나', 1.74, 1.90, 72, null, W_STD, 84.2, 0.70, 20, 'EDU'),
+  U('cue', '진주교육대학교', '교원대/교대', 'B+', '경남', 'SUSI_6', true, '나', 1.86, 2.04, 70, null, W_STD, 82.0, 0.80, 20, 'EDU'),
+  U('gnue', '광주교육대학교', '교원대/교대', 'B+', '광주', 'SUSI_6', true, '나', 1.84, 2.02, 70, null, W_STD, 82.2, 0.80, 20, 'EDU'),
+  U('jnue', '전주교육대학교', '교원대/교대', 'B+', '전북', 'SUSI_6', true, '나', 1.85, 2.02, 70, null, W_STD, 82.0, 0.80, 20, 'EDU'),
+
+  // 5. 지방거점국립대 (9)
+  U('pnu', '부산대학교', '지방거점국립대', 'A', '부산', 'SUSI_6', true, '가', 1.52, 1.70, 75, { count: 2, maxSum: 5, inqMode: 'best1' }, W_STD, 87.8, 1.05, 35),
+  U('knu', '경북대학교', '지방거점국립대', 'A', '대구', 'SUSI_6', true, '가', 1.55, 1.74, 74, { count: 2, maxSum: 6, inqMode: 'best1' }, W_STD, 87.2, 1.10, 35),
+  U('jnu', '전남대학교', '지방거점국립대', 'B+', '광주', 'SUSI_6', true, '가', 1.72, 1.92, 70, { count: 2, maxSum: 7, inqMode: 'best1' }, W_STD, 83.8, 1.00, 30),
+  U('cnu', '충남대학교', '지방거점국립대', 'B+', '대전', 'SUSI_6', true, '가', 1.68, 1.88, 72, { count: 2, maxSum: 6, inqMode: 'best1' }, W_STD, 84.8, 1.05, 30),
+  U('jbnu', '전북대학교', '지방거점국립대', 'B+', '전주', 'SUSI_6', true, '가', 1.82, 2.02, 68, null, W_STD, 82.0, 1.10, 30),
+  U('cbnu', '충북대학교', '지방거점국립대', 'B+', '청주', 'SUSI_6', true, '가', 1.78, 1.98, 69, null, W_STD, 82.8, 1.15, 30),
+  U('kangwon', '강원대학교', '지방거점국립대', 'B', '춘천', 'SUSI_6', true, '가', 2.05, 2.28, 64, null, W_STD, 78.2, 1.20, 30),
+  U('gnu', '경상국립대학교', '지방거점국립대', 'B', '진주', 'SUSI_6', true, '가', 2.10, 2.32, 63, null, W_STD, 77.5, 1.20, 30),
+  U('jejunu', '제주대학교', '지방거점국립대', 'B', '제주', 'SUSI_6', true, '다', 2.18, 2.40, 62, null, W_STD, 76.5, 1.85, 25),
+
+  // 6. 지방 주요 국·공립대 (10)
+  U('pknu', '국립부경대학교', '지방 주요 국공립', 'B', '부산', 'SUSI_6', true, '가', 1.98, 2.20, 65, null, W_STD, 79.5, 1.15, 30),
+  U('kmou', '국립한국해양대학교', '지방 주요 국공립', 'B', '부산', 'SUSI_6', true, '나', 2.02, 2.25, 65, null, W_SCI, 79.0, 1.15, 25, 'ENG'),
+  U('kongju', '국립공주대학교', '지방 주요 국공립', 'B', '충남', 'SUSI_6', true, '나', 2.12, 2.34, 64, null, W_STD, 77.2, 1.15, 25, 'EDU'),
+  U('ut', '국립한국교통대학교', '지방 주요 국공립', 'B', '충북', 'SUSI_6', true, '가', 2.20, 2.42, 62, null, W_SCI, 76.0, 1.20, 25, 'ENG'),
+  U('hanbat', '국립한밭대학교', '지방 주요 국공립', 'B', '대전', 'SUSI_6', true, '가', 2.22, 2.45, 61, null, W_SCI, 75.8, 1.20, 25, 'ENG'),
+  U('changwon', '국립창원대학교', '지방 주요 국공립', 'C+', '경남', 'SUSI_6', true, '가', 2.40, 2.62, 58, null, W_STD, 73.2, 1.25, 25),
+  U('kumoh', '국립금오공과대학교', '지방 주요 국공립', 'B', '구미', 'SUSI_6', true, '나', 2.28, 2.48, 60, null, W_SCI, 75.0, 1.20, 25, 'ENG'),
+  U('gknu', '국립경국대학교', '지방 주요 국공립', 'C+', '안동', 'SUSI_6', true, '가', 2.65, 2.88, 54, null, W_STD, 70.0, 1.30, 25),
+  U('scnu', '국립순천대학교', '지방 주요 국공립', 'C+', '순천', 'SUSI_6', true, '나', 2.70, 2.92, 54, null, W_STD, 69.2, 1.30, 25),
+  U('mokpo', '국립목포대학교', '지방 주요 국공립', 'C+', '무안', 'SUSI_6', true, '가', 2.72, 2.95, 53, null, W_STD, 68.8, 1.30, 25),
+
+  // 7. 특화·지방 주요 사립대 (10)
+  U('kkot', '가톨릭꽃동네대학교', '특화/지방 사립대', 'C+', '청주', 'SUSI_6', true, '다', 2.55, 2.78, 58, null, W_STD, 71.0, 1.45, 20, 'MEDICAL'),
+  U('chosun', '조선대학교', '특화/지방 사립대', 'C+', '광주', 'SUSI_6', true, '가', 2.48, 2.70, 56, null, W_STD, 72.0, 1.35, 30),
+  U('donga', '동아대학교', '특화/지방 사립대', 'B', '부산', 'SUSI_6', true, '나', 2.38, 2.60, 58, null, W_STD, 73.5, 1.35, 30),
+  U('ulsan', '울산대학교', '특화/지방 사립대', 'B', '울산', 'SUSI_6', true, '가', 2.25, 2.48, 60, null, W_SCI, 75.5, 1.30, 30),
+  U('hallym', '한림대학교', '특화/지방 사립대', 'B', '춘천', 'SUSI_6', true, '나', 2.20, 2.42, 62, null, W_STD, 76.2, 1.40, 25, 'MEDICAL'),
+  U('sch', '순천향대학교', '특화/지방 사립대', 'B', '아산', 'SUSI_6', true, '다', 2.15, 2.36, 63, null, W_STD, 77.0, 1.75, 30, 'MEDICAL'),
+  U('inje', '인제대학교', '특화/지방 사립대', 'B', '김해', 'SUSI_6', true, '나', 2.32, 2.55, 60, null, W_STD, 74.2, 1.35, 25, 'MEDICAL'),
+  U('yu', '영남대학교', '특화/지방 사립대', 'B', '경산', 'SUSI_6', true, '나', 2.35, 2.58, 59, null, W_STD, 73.8, 1.35, 30),
+  U('kmu', '계명대학교', '특화/지방 사립대', 'C+', '대구', 'SUSI_6', true, '다', 2.50, 2.72, 56, null, W_STD, 71.5, 1.55, 30),
+  U('wku', '원광대학교', '특화/지방 사립대', 'C+', '익산', 'SUSI_6', true, '가', 2.58, 2.80, 55, null, W_STD, 70.5, 1.35, 25),
+
+  // 8. 김포·인천·부천권 전문대 (6, EXTRA + locksJeongsi: true)
+  U('gimpou', '김포대학교', '김포·인천권 전문대', 'D', '김포', 'EXTRA', true, '군외', 3.45, 3.65, 42, null, W_STD, 56.0, 1.80, 30),
+  U('itc', '인하공업전문대학', '김포·인천권 전문대', 'C', '인천', 'EXTRA', true, '군외', 2.90, 3.10, 50, null, W_SCI, 66.5, 1.75, 30, 'ENG'),
+  U('bc', '부천대학교', '김포·인천권 전문대', 'D+', '부천', 'EXTRA', true, '군외', 3.25, 3.45, 46, null, W_STD, 60.0, 1.80, 30),
+  U('yuhan', '유한대학교', '김포·인천권 전문대', 'D+', '부천', 'EXTRA', true, '군외', 3.20, 3.40, 46, null, W_STD, 61.0, 1.75, 30),
+  U('kiwu', '경인여자대학교', '김포·인천권 전문대', 'D', '인천', 'EXTRA', true, '군외', 3.35, 3.55, 44, null, W_STD, 58.0, 1.70, 30),
+  U('jeiu', '재능대학교', '김포·인천권 전문대', 'D', '인천', 'EXTRA', true, '군외', 3.40, 3.60, 42, null, W_STD, 57.0, 1.75, 30)
+];
+
+// 랜덤 이벤트 풀
+const RANDOM_EVENTS = [
+  {
+    id: 'perf_bomb',
+    title: '수행평가 폭탄 투하',
+    desc: '국어 발표 PPT, 수학 탐구보고서, 영어 에세이 마감이 전부 이번 주 금요일로 겹쳤다!',
+    condition: () => true,
+    choices: [
+      { label: '밤새워서 전부 완벽하게 끝낸다 (생기부+5, 체력-12, 스트레스+10)', effect: (s) => { s.saenggibu = clamp(s.saenggibu + 5); s.stamina = clamp(s.stamina - 12); s.stress = clamp(s.stress + 10); return '밤샘 끝에 A+ 평가! 하지만 눈 밑 다크서클이 짙어졌다.'; } },
+      { label: '적당히 타협하고 수면 확보 (생기부+2, 체력-4, 스트레스+2)', effect: (s) => { s.saenggibu = clamp(s.saenggibu + 2); s.stamina = clamp(s.stamina - 4); s.stress = clamp(s.stress + 2); return '무난하게 제출 완료. 내일을 위한 체력을 지켰다.'; } }
+    ]
+  },
+  {
+    id: 'small_school_setuk',
+    title: '하성고 소규모 학교 찬스',
+    desc: '전교생이 적어 선생님이 내 진로를 꼼꼼히 기억해주신다. 심화 탐구 보고서를 쓰면 세특에 정성껏 적어주시겠다고 하신다.',
+    condition: () => true,
+    choices: [
+      { label: '열심히 작성해 제출한다 (생기부+6, 의지력+3, 체력-7)', effect: (s) => { s.saenggibu = clamp(s.saenggibu + 6); s.willpower = clamp(s.willpower + 3); s.stamina = clamp(s.stamina - 7); return '선생님이 "소규모 학교의 강점을 잘 살렸다"며 극찬하셨다!'; } },
+      { label: '다음 학기로 미룬다 (스트레스-4)', effect: (s) => { s.stress = clamp(s.stress - 4); return '당장 눈앞의 공부에 집중하기로 했다.'; } }
+    ]
+  },
+  {
+    id: 'dorm_chicken',
+    title: '[동성학사] 새벽 야식의 유혹',
+    desc: '점호가 끝난 새벽 12시 30분. 룸메이트가 "야, 몰래 치킨 시킬까? 사감 쌤 주무실 듯"이라고 속삭인다.',
+    condition: (s) => s.inDorm,
+    choices: [
+      { label: '같이 먹는다! (스트레스-16, 체력+6 / 적발 시 벌점+1)', effect: (s) => {
+        s.stress = clamp(s.stress - 16); s.stamina = clamp(s.stamina + 6);
+        if (Math.random() < 0.38) { s.dormPenalty += 1; return '완벽한 맛이었지만... 복도 냄새에 걸려 사감 쌤께 벌점 1점을 받았다!'; }
+        return '안 들키고 완식 성공! 기숙사 최고의 추억이 쌓였다.';
+      }},
+      { label: '단호하게 거절하고 공부 (의지력+5, 스트레스+4)', effect: (s) => { s.willpower = clamp(s.willpower + 5); s.stress = clamp(s.stress + 4); return '유혹을 이겨냈다. 뿌듯함과 약간의 배고픔이 남았다.'; } }
+    ]
+  },
+  {
+    id: 'dorm_midnight_study',
+    title: '[동성학사] 소등 후 스탠드 공부',
+    desc: '내일이 쪽지시험이다. 룸메이트가 잠든 틈을 타 이불 속에서 스탠드를 켜고 볼까?',
+    condition: (s) => s.inDorm,
+    choices: [
+      { label: '조용히 1시간만 더 본다 (수학·국어+2, 체력-8)', effect: (s) => { s.stats.math = clamp(s.stats.math + 2); s.stats.kor = clamp(s.stats.kor + 2); s.stamina = clamp(s.stamina - 8); return '핵심 내용을 머리에 욱여넣었다. 살짝 졸리다.'; } },
+      { label: '그냥 푹 잔다 (체력+10, 스트레스-6)', effect: (s) => { s.stamina = clamp(s.stamina + 10); s.stress = clamp(s.stress - 6); return '숙면이야말로 최고의 전략!'; } }
+    ]
+  },
+  {
+    id: 'auto_club_conflict',
+    title: '자율 동아리 리허설 vs 시험 직전',
+    desc: '축제 리허설과 다음 주 평가 기간이 겹쳤다. 동아리 친구들이 모두 내 참석을 기다리고 있다.',
+    condition: (s) => !!s.autoClub,
+    choices: [
+      { label: '리허설에 참여한다 (스트레스-14, 생기부0, 학업 약간 감소)', effect: (s) => { s.stress = clamp(s.stress - 14); s.popular = clamp(s.popular + 6); s.stats.kor = clamp(s.stats.kor - 1); return '완벽한 합! 무대가 기대된다. 대신 공부는 조금 밀렸다.'; } },
+      { label: '양해를 구하고 공부한다 (의지력+4, 국어·수학+2, 스트레스+6)', effect: (s) => { s.willpower = clamp(s.willpower + 4); s.stats.kor = clamp(s.stats.kor + 2); s.stats.math = clamp(s.stats.math + 2); s.stress = clamp(s.stress + 6); return '팀원들에게 미안했지만 성적은 방어했다.'; } }
+    ]
+  },
+  {
+    id: 'flu_warning',
+    title: '환절기 독감 비상',
+    desc: '교실에 기침하는 친구가 절반이다. 몸이 살짝 으슬으슬하다.',
+    condition: () => true,
+    choices: [
+      { label: '바로 병원 다녀와 푹 쉰다 (포인트-10, 체력+12, 스트레스-6)', effect: (s) => { s.money = Math.max(0, s.money - 10); s.stamina = clamp(s.stamina + 12); s.stress = clamp(s.stress - 6); return '조기 치료 덕분에 큰 탈 없이 지나갔다.'; } },
+      { label: '약 먹고 버틴다 (체력-10, 스트레스+8)', effect: (s) => { s.stamina = clamp(s.stamina - 10); s.stress = clamp(s.stress + 8); return '며칠간 집중력이 뚝 떨어졌지만 억지로 버텼다.'; } }
+    ]
+  },
+  {
+    id: 'romance_start',
+    title: '설레는 방과후 제안',
+    desc: '같은 반/동아리 친구가 매점에서 음료수를 건네며 "주말에 같이 카페 가서 공부할래? 사실... 너랑 좀 더 친해지고 싶어"라고 말했다.',
+    condition: (s) => !s.dating && s.grade <= 3 && !(s.grade === 3 && s.month >= 9),
+    choices: [
+      { label: '좋아, 같이 다니자! (연애 시작 / 스트레스-18)', effect: (s) => { s.dating = true; s.stress = clamp(s.stress - 18); s.log.unshift({ time: timeStr(s), text: '💕 설레는 연애를 시작했다! 멘탈 방어막 획득.', type: 'event' }); return '하성고 캠퍼스(?) 커플 탄생! 대신 주말 시간 관리는 필수다.'; } },
+      { label: '지금은 입시에 집중할래 (의지력+6, 스트레스+3)', effect: (s) => { s.willpower = clamp(s.willpower + 6); s.stress = clamp(s.stress + 3); return '아쉽지만 고개를 저었다. 책상 위로 다시 시선을 돌렸다.'; } }
+    ]
+  },
+  {
+    id: 'romance_crisis',
+    title: '연애 전선 이상 무...?',
+    desc: '시험 기간이 다가오며 연락이 줄어들자 서운함이 쌓였다. 크게 다툴 것 같은 분위기다.',
+    condition: (s) => s.dating,
+    choices: [
+      { label: '진지하게 대화하고 화해한다 (스트레스+4, 관계 유지)', effect: (s) => { s.stress = clamp(s.stress + 4); s.stamina = clamp(s.stamina - 5); return '서로 입시 스트레스를 이해해주며 더욱 단단해졌다.'; } },
+      { label: '잠시 거리를 두기로 한다 (이별 / 스트레스+22, 의지력+5)', effect: (s) => { s.dating = false; s.stress = clamp(s.stress + 22); s.willpower = clamp(s.willpower + 5); s.log.unshift({ time: timeStr(s), text: '💔 연인과 이별했다. 잠시 멘탈이 흔들렸다.', type: 'warn' }); return '씁쓸한 이별. 이제 오롯이 나 자신에게만 집중해야 한다.'; } }
+    ]
+  },
+  {
+    id: 'president_duty',
+    title: '[반장 업무] 체육대회 준비 압박',
+    desc: '반 아이들의 종목 불만이 쏟아진다. 선생님은 오늘 중으로 명단을 제출하라고 하신다.',
+    condition: (s) => s.isPresident,
+    choices: [
+      { label: '밤새 조율해서 완벽 정리 (생기부+4, 체력-9, 스트레스+5)', effect: (s) => { s.saenggibu = clamp(s.saenggibu + 4); s.stamina = clamp(s.stamina - 9); s.stress = clamp(s.stress + 5); return '역시 우리 반장! 리더십 평가가 크게 올랐다.'; } },
+      { label: '부반장에게 도움을 요청 (생기부+2, 체력-4)', effect: (s) => { s.saenggibu = clamp(s.saenggibu + 2); s.stamina = clamp(s.stamina - 4); return '적절한 역할 분담으로 무사히 넘겼다.'; } }
+    ]
+  }
+];
+
+// =========================================================================
+// 2. 유틸리티 & 입시 판정 핵심 수학 로직
+// =========================================================================
+
+const SAVE_KEY = 'haseong_to_seoul_save_v1';
+const ENG_TO_SCORE = { 1: 100, 2: 96, 3: 89, 4: 77, 5: 60, 6: 40, 7: 23, 8: 11, 9: 4 };
+const normGpa = (gpa) => ((5 - Math.min(5, Math.max(1, gpa))) / 4) * 100;
+const sigmoid = (diff, k) => 1 / (1 + Math.exp(-k * diff));
+const clamp = (v, min = 0, max = 100) => Math.max(min, Math.min(max, v));
+const timeStr = (s) => `${s.grade}학년 ${s.month}월`;
+
+function getKanInfo(prob) {
+  if (prob >= 0.90) return { kan: 9, label: '최초 안정' };
+  if (prob >= 0.80) return { kan: 8, label: '안정' };
+  if (prob >= 0.70) return { kan: 7, label: '무난' };
+  if (prob >= 0.58) return { kan: 6, label: '적정(추합)' };
+  if (prob >= 0.45) return { kan: 5, label: '반반(소신)' };
+  if (prob >= 0.32) return { kan: 4, label: '불안(소신)' };
+  if (prob >= 0.20) return { kan: 3, label: '상향' };
+  if (prob >= 0.10) return { kan: 2, label: '초상향' };
+  return { kan: 1, label: '로또(빵꾸)' };
+}
+
+// 70명 기준 5등급제 컷: 1등급(7등), 2등급(24등), 3등급(46등), 4등급(63등), 5등급(70등)
+function rankToGrade5(rank) {
+  if (rank <= 7) return 1;
+  if (rank <= 24) return 2;
+  if (rank <= 46) return 3;
+  if (rank <= 63) return 4;
+  return 5;
+}
+
+// 과목 실력(0~100) → 70명 중 석차(1~70) 산출
+function skillToRank70(skill, noise = 0) {
+  const effective = clamp(skill + noise, 5, 100);
+  // 정규분포 근사: 60점을 중위권(35등)으로 배치
+  const z = (effective - 58) / 17;
+  const percentile = 1 / (1 + Math.exp(-1.7 * z)); // 0 ~ 1 (높을수록 상위)
+  return clamp(Math.round((1 - percentile) * 70) + 1, 1, 70);
+}
+
+// 실력 → 모의고사/수능 백분위(1~99) & 9등급제 산출 (학년 올라갈수록 재수생 패널티)
+function computeMockResult(stats, grade, isRealCsat = false, stress = 20, stamina = 80) {
+  const repeaterPenalty = grade === 1 ? 0 : grade === 2 ? 2.5 : (isRealCsat ? 6.5 : 5.0);
+  const condNoise = isRealCsat ? (stamina - 65) * 0.08 - Math.max(0, stress - 55) * 0.14 : 0;
+
+  const toPct = (val) => {
+    const eff = val - repeaterPenalty + condNoise + (Math.random() - 0.5) * (isRealCsat ? 7 : 5);
+    const z = (eff - 55) / 16.5;
+    return clamp(Math.round(100 / (1 + Math.exp(-1.65 * z))), 4, 99);
+  };
+  const pctToG9 = (p) => {
+    if (p >= 96) return 1;
+    if (p >= 89) return 2;
+    if (p >= 77) return 3;
+    if (p >= 60) return 4;
+    if (p >= 40) return 5;
+    if (p >= 23) return 6;
+    if (p >= 11) return 7;
+    if (p >= 4) return 8;
+    return 9;
+  };
+
+  const pKor = toPct(stats.kor);
+  const pMath = toPct(stats.math);
+  const pEng = toPct(stats.eng);
+  const pInq1 = toPct(stats.inq + (Math.random() - 0.5) * 4);
+  const pInq2 = toPct(stats.inq + (Math.random() - 0.5) * 4);
+
+  return {
+    percentiles: { kor: pKor, math: pMath, eng: pEng, inq1: pInq1, inq2: pInq2 },
+    grades: { kor: pctToG9(pKor), math: pctToG9(pMath), eng: pctToG9(pEng), inq1: pctToG9(pInq1), inq2: pctToG9(pInq2) },
+    avgPct: Math.round((pKor + pMath + pEng + (pInq1 + pInq2) / 2) / 4)
+  };
+}
+
+function checkMinCsat(csatGrades, rule) {
+  if (!rule) return { pass: true, detail: '최저 없음' };
+  const inq = rule.inqMode === 'avg'
+    ? Math.ceil((csatGrades.inq1 + csatGrades.inq2) / 2)
+    : Math.min(csatGrades.inq1, csatGrades.inq2);
+  const pool = [csatGrades.kor, csatGrades.math, csatGrades.eng, inq].sort((a, b) => a - b);
+  const sum = pool.slice(0, rule.count).reduce((a, b) => a + b, 0);
+  return { pass: sum <= rule.maxSum, detail: `${rule.count}합 ${rule.maxSum} (내 성적: ${rule.count}합 ${sum})` };
+}
+
+function getCreativeClubBonus(state, majorField) {
+  if (!state.creativeClub || state.creativeClub === 'SELF_STUDY') return 0;
+  const club = CLUBS_CREATIVE.find(c => c.id === state.creativeClub);
+  if (!club) return 0;
+  return club.fields.includes(majorField) ? 3.0 : 0.0;
+}
+
+function evalSusiApp(state, univ, track, majorField, yearShift = 0, interviewMod = 0) {
+  const csatGrades = (state.finalCsat || state.latestMock).grades;
+  const csatCheck = checkMinCsat(csatGrades, univ.minCsat);
+  let score = 0, cut = 0, k = 0.45;
+
+  if (track === 'gyogwa') {
+    score = normGpa(state.gpa) + (state.isPresident ? 0.8 : 0);
+    cut = normGpa(univ.gyogwaCut);
+    k = 0.80;
+  } else if (track === 'hakjong') {
+    const clubBonus = getCreativeClubBonus(state, majorField);
+    const smallSchoolBonus = 1.5; // 하성고 소규모 학교 세특 보정
+    // 자율동아리는 대입 생기부 직접 미반영(0점)!
+    score = normGpa(state.gpa) * 0.5 + state.saenggibu * 0.5 + clubBonus + smallSchoolBonus + interviewMod;
+    cut = normGpa(univ.hakjongCut) * 0.5 + univ.saenggibuReq * 0.5;
+    k = 0.45;
+  } else {
+    const gpaPenalty = Math.max(0, (state.gpa - 2.5) * 2.0);
+    score = state.stats.nonsul * 0.85 + normGpa(state.gpa) * 0.15 - gpaPenalty;
+    cut = 78;
+    k = 0.35;
+  }
+
+  const cutShift = Math.min(4.5, Math.log1p(univ.waitlistRate) * 2.2);
+  const firstProb = csatCheck.pass ? sigmoid(score - cut + yearShift, k) : 0;
+  const finalProb = csatCheck.pass ? sigmoid(score - (cut - cutShift) + yearShift, k) : 0;
+  return { score, cut, cutShift, csatCheck, firstProb, finalProb };
+}
+
+function evalJeongsiApp(state, univ, yearShift = 0) {
+  const csat = state.finalCsat || state.latestMock;
+  const w = univ.jeongsiWeights;
+  const p = csat.percentiles;
+  const engScore = ENG_TO_SCORE[csat.grades.eng] ?? 40;
+  const inqAvg = (p.inq1 + p.inq2) / 2;
+  const score = p.kor * w.kor + p.math * w.math + engScore * w.eng + inqAvg * w.inq;
+  const cut = univ.jeongsiCut;
+  const cutShift = Math.min(4.5, Math.log1p(univ.waitlistRate) * 2.2);
+  const firstProb = sigmoid(score - cut + yearShift, 0.60);
+  const finalProb = sigmoid(score - (cut - cutShift) + yearShift, 0.60);
+  return { score, cut, cutShift, firstProb, finalProb };
+}
+
+function dDayToCsat(grade, month) {
+  // 1학년 3월(1) ~ 3학년 11월(33)
+  const totalMonths = (3 - grade) * 12 + (11 - month);
+  if (totalMonths <= 0) return 'D-Day';
+  return `D-${Math.max(1, totalMonths * 30)}`;
+}
+
+// =========================================================================
+// 3. 게임 상태 & 저장/불러오기
+// =========================================================================
+
+let state = null;
+let currentTab = 'action'; // 'action' | 'grades' | 'env' | 'log'
+let modalQueue = [];
+let activeUnivFilter = { group: 'ALL', search: '' };
+let susiCart = []; // { univId, track, majorField }
+let jeongsiCart = []; // { univId }
+let susiRevealIdx = 0;
+let jeongsiRevealIdx = 0;
+
+function saveGame() {
+  if (!state) return;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+function loadGame() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+function clearSave() {
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+}
+
+function showToast(msg, type = 'info') {
+  const root = document.getElementById('toast-root');
+  const colors = {
+    info: 'bg-slate-900 text-white',
+    success: 'bg-emerald-600 text-white',
+    warn: 'bg-amber-500 text-white',
+    danger: 'bg-rose-600 text-white'
+  };
+  const el = document.createElement('div');
+  el.className = `px-4 py-2.5 rounded-xl text-sm font-semibold shadow-lg animate-pop ${colors[type] || colors.info}`;
+  el.textContent = msg;
+  root.appendChild(el);
+  setTimeout(() => { el.remove(); }, 2800);
+}
+
+// =========================================================================
+// 4. 화면 렌더링: 시작 화면
+// =========================================================================
+
+function renderStartScreen() {
+  const hasSave = !!loadGame();
+  const app = document.getElementById('app');
+  app.innerHTML = `
+    <div class="max-w-3xl mx-auto animate-pop">
+      <!-- 히어로 배너 -->
+      <div class="navy-grad rounded-3xl p-6 sm:p-10 text-white card-shadow mb-5 relative overflow-hidden">
+        <div class="absolute -right-10 -top-10 w-44 h-44 bg-indigo-500/20 rounded-full blur-2xl"></div>
+        <div class="relative z-10">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold mb-3">
+            🏫 하성고등학교 · 전교생 200명(학년당 70명) · 5등급제 반영
+          </span>
+          <h1 class="text-3xl sm:text-5xl font-black tracking-tight mb-2">하성부터 서울까지</h1>
+          <p class="text-slate-200 text-sm sm:text-base">
+            1학년 3월 입학부터 3학년 수시·정시 최종 발표까지, 진짜 고등학생의 3년을 담은 리얼 입시 시뮬레이터
+          </p>
+        </div>
+      </div>
+
+      ${hasSave ? `
+        <div class="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 mb-5 flex items-center justify-between gap-3">
+          <div>
+            <p class="text-sm font-bold text-indigo-900">저장된 입시 기록이 있습니다!</p>
+            <p class="text-xs text-indigo-700">이전 학기에서 바로 이어서 플레이할 수 있어요.</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="continueGame()" class="btn-press px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700">이어하기</button>
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- 캐릭터 생성 폼 -->
+      <div class="bg-white rounded-3xl p-5 sm:p-7 card-shadow border border-slate-200/80 space-y-6">
+        <div>
+          <label class="block text-sm font-bold text-slate-800 mb-2">1. 학생 이름</label>
+          <input id="inp-name" type="text" value="김하성" maxlength="10"
+            class="w-full sm:w-64 px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-semibold text-slate-900" />
+        </div>
+
+        <div>
+          <label class="block text-sm font-bold text-slate-800 mb-2">2. 시작 성향 선택</label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="arch-grid">
+            ${ARCHETYPES.map((a, i) => `
+              <button type="button" data-arch="${a.id}" onclick="selectStartOption('arch', '${a.id}')"
+                class="start-arch text-left p-4 rounded-2xl border-2 transition ${i === 0 ? 'border-indigo-600 bg-indigo-50/70' : 'border-slate-200 hover:border-slate-300'}">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="font-bold text-slate-900">${a.name}</span>
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-900 text-white">${a.badge}</span>
+                </div>
+                <p class="text-xs text-slate-600 leading-relaxed">${a.desc}</p>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm font-bold text-slate-800 mb-2">3. 희망 진로 계열</label>
+          <div class="flex flex-wrap gap-2">
+            ${MAJORS.map((m, i) => `
+              <button type="button" data-major="${m.id}" onclick="selectStartOption('major', '${m.id}')"
+                class="start-major px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition ${i === 0 ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">
+                ${m.label}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm font-bold text-slate-800 mb-2">4. 기숙사 '동성학사' 입사 여부 (성적 무관 지망제)</label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button type="button" data-dorm="true" onclick="selectStartOption('dorm', 'true')"
+              class="start-dorm text-left p-4 rounded-2xl border-2 border-purple-600 bg-purple-50/70 transition">
+              <p class="font-bold text-purple-900 mb-1">🏠 동성학사 입사 지망</p>
+              <p class="text-xs text-purple-700">통학 체력 소모 0 · 야간 자습 보너스 · 점호/룸메이트 이벤트 발생</p>
+            </button>
+            <button type="button" data-dorm="false" onclick="selectStartOption('dorm', 'false')"
+              class="start-dorm text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-slate-300 transition">
+              <p class="font-bold text-slate-900 mb-1">🚌 집에서 통학하기</p>
+              <p class="text-xs text-slate-600">자유로운 방과후·외부 학원 동선 유리 · 통학 체력 소모 약간</p>
+            </button>
+          </div>
+        </div>
+
+        <button onclick="startNewGame()" class="btn-press w-full py-4 rounded-2xl navy-grad text-white font-black text-lg shadow-lg hover:opacity-95">
+          하성고등학교 입학하기 →
+        </button>
+      </div>
+    </div>
+  `;
+  window.__startCfg = { arch: 'diligent', major: 'ENG', dorm: true };
+}
+
+function selectStartOption(kind, val) {
+  window.__startCfg[kind] = kind === 'dorm' ? val === 'true' : val;
+  if (kind === 'arch') {
+    document.querySelectorAll('.start-arch').forEach(el => {
+      const active = el.dataset.arch === val;
+      el.className = `start-arch text-left p-4 rounded-2xl border-2 transition ${active ? 'border-indigo-600 bg-indigo-50/70' : 'border-slate-200 hover:border-slate-300'}`;
+    });
+  } else if (kind === 'major') {
+    document.querySelectorAll('.start-major').forEach(el => {
+      const active = el.dataset.major === val;
+      el.className = `start-major px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition ${active ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}`;
+    });
+  } else if (kind === 'dorm') {
+    document.querySelectorAll('.start-dorm').forEach(el => {
+      const active = el.dataset.dorm === val;
+      el.className = active
+        ? `start-dorm text-left p-4 rounded-2xl border-2 ${val === 'true' ? 'border-purple-600 bg-purple-50/70' : 'border-indigo-600 bg-indigo-50/70'} transition`
+        : 'start-dorm text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-slate-300 transition';
+    });
+  }
+}
+
+function continueGame() {
+  const saved = loadGame();
+  if (saved) {
+    state = saved;
+    showToast(`${state.name} 학생의 기록을 불러왔습니다!`, 'success');
+    renderApp();
+  }
+}
+
+function startNewGame() {
+  const nameInput = document.getElementById('inp-name');
+  const name = (nameInput?.value || '김하성').trim() || '김하성';
+  const cfg = window.__startCfg || { arch: 'diligent', major: 'ENG', dorm: true };
+  const arch = ARCHETYPES.find(a => a.id === cfg.arch) || ARCHETYPES[0];
+
+  const roommates = ['열공형(조용하고 학구적)', '코골이형(수면 방해 주의)', '수다형(친화력 최상·수다 주의)'];
+  const initMock = computeMockResult(arch.stats, 1, false);
+
+  state = {
+    phase: 'school', // 'school' | 'susi_apply' | 'susi_result' | 'jeongsi_apply' | 'jeongsi_result' | 'ending'
+    name,
+    archetype: arch.id,
+    archetypeName: arch.name,
+    major: cfg.major,
+    grade: 1,
+    month: 3,
+    inDorm: cfg.dorm,
+    dormMonths: cfg.dorm ? 1 : 0,
+    dormPenalty: 0,
+    roommate: roommates[Math.floor(Math.random() * roommates.length)],
+    stats: { ...arch.stats },
+    saenggibu: arch.stats.saenggibu,
+    stamina: arch.stats.stamina,
+    stress: arch.stats.stress,
+    willpower: arch.stats.willpower,
+    money: arch.stats.money,
+    popular: 30,
+    gpa: 2.50,
+    rank: 35,
+    gpaHistory: [],
+    mockHistory: [{ time: '1-3', avgPct: initMock.avgPct, grades: initMock.grades }],
+    latestMock: initMock,
+    finalCsat: null,
+    creativeClub: null,
+    creativeClubPos: '부원',
+    autoClub: null,
+    autoClubPos: null,
+    clubBoothVisited: false,
+    isPresident: false,
+    presidentCount: 0,
+    jeongsiFighter: false,
+    dating: false,
+    ingangSite: null,
+    ingangProgress: 0,
+    academies: [],
+    susiApps: [],
+    susiResults: [],
+    jeongsiLocked: false,
+    jeongsiApps: [],
+    jeongsiResults: [],
+    chosenUniv: null,
+    log: [
+      { time: '1학년 3월', text: `하성고등학교 입학! (${arch.name}, ${cfg.dorm ? '동성학사 입사' : '통학'})`, type: 'info' }
+    ]
+  };
+  susiCart = [];
+  jeongsiCart = [];
+  currentTab = 'action';
+  saveGame();
+  renderApp();
+}
+
+// =========================================================================
+// 5. 메인 라우터
+// =========================================================================
+
+function renderApp() {
+  if (!state) return renderStartScreen();
+  if (state.phase === 'school') renderSchoolDashboard();
+  else if (state.phase === 'susi_apply') renderSusiApply();
+  else if (state.phase === 'susi_result') renderSusiResult();
+  else if (state.phase === 'jeongsi_apply') renderJeongsiApply();
+  else if (state.phase === 'jeongsi_result') renderJeongsiResult();
+  else if (state.phase === 'ending') renderEndingCard();
+}
+
+function getScheduleBadge(grade, month) {
+  if (grade === 1 && month === 3) return { label: '입학 & 동아리 홍보', cls: 'bg-indigo-100 text-indigo-800' };
+  if (grade === 1 && month === 4) return { label: '동아리 지원·중간고사', cls: 'bg-rose-100 text-rose-800' };
+  if (month === 4 || month === 10) return { label: '중간고사', cls: 'bg-rose-100 text-rose-800' };
+  if (month === 6 || month === 12) return { label: '기말고사', cls: 'bg-rose-100 text-rose-800' };
+  if (grade === 3 && month === 9) return { label: '9평 & 수시 접수!', cls: 'bg-amber-100 text-amber-800' };
+  if (grade === 3 && month === 11) return { label: '🔥 대학수학능력시험', cls: 'bg-red-600 text-white' };
+  if (month === 3 || month === 9) return { label: '모의고사', cls: 'bg-blue-100 text-blue-800' };
+  if (month === 7 || month === 8) return { label: '여름방학 특강 오픈', cls: 'bg-cyan-100 text-cyan-800' };
+  if (month === 1 || month === 2) return { label: '겨울방학 특강 오픈', cls: 'bg-cyan-100 text-cyan-800' };
+  return { label: '정규 학기', cls: 'bg-slate-100 text-slate-700' };
+}
+
+function renderSchoolDashboard() {
+  const app = document.getElementById('app');
+  const sch = getScheduleBadge(state.grade, state.month);
+  const creativeObj = state.creativeClub === 'SELF_STUDY'
+    ? { name: '자습동아리' }
+    : CLUBS_CREATIVE.find(c => c.id === state.creativeClub);
+  const autoObj = CLUBS_AUTO.find(c => c.id === state.autoClub);
+  const majorLabel = MAJORS.find(m => m.id === state.major)?.label || '미정';
+
+  app.innerHTML = `
+    <!-- 상단 HUD -->
+    <div class="navy-grad rounded-3xl p-4 sm:p-5 text-white card-shadow mb-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center font-black text-lg">${state.grade}</div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="font-black text-lg sm:text-xl">${state.grade}학년 ${state.month}월</h2>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${sch.cls}">${sch.label}</span>
+            </div>
+            <p class="text-xs text-slate-300">${state.name} · 희망: ${majorLabel} · ${state.jeongsiFighter ? '🔥 정시 파이터' : '수시·정시 병행'}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="px-3 py-1.5 rounded-xl bg-white/15 text-right">
+            <p class="text-[10px] text-slate-300 leading-none">수능까지</p>
+            <p class="font-black text-sm text-amber-300">${dDayToCsat(state.grade, state.month)}</p>
+          </div>
+          <button onclick="confirmRestart()" class="px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold">초기화</button>
+        </div>
+      </div>
+
+      <!-- 상태 배지 바 -->
+      <div class="flex flex-wrap gap-1.5 text-[11px] font-bold">
+        <span class="px-2.5 py-1 rounded-full ${state.inDorm ? 'bg-purple-500/80 text-white' : 'bg-white/15 text-slate-200'}">
+          ${state.inDorm ? `🏠 동성학사 (벌점 ${state.dormPenalty})` : '🚌 통학'}
+        </span>
+        <span class="px-2.5 py-1 rounded-full bg-white/15 text-slate-100">
+          창체: ${creativeObj ? `${creativeObj.name}${state.creativeClub !== 'SELF_STUDY' ? ` (${state.creativeClubPos})` : ''}` : '미배정'}
+        </span>
+        ${autoObj ? `<span class="px-2.5 py-1 rounded-full bg-pink-500/80 text-white">자율: ${autoObj.name} (${state.autoClubPos})</span>` : ''}
+        ${state.isPresident ? `<span class="px-2.5 py-1 rounded-full bg-amber-400 text-slate-900">🏅 반장</span>` : ''}
+        ${state.dating ? `<span class="px-2.5 py-1 rounded-full bg-rose-400 text-white">💕 연애 중</span>` : ''}
+      </div>
+    </div>
+
+    <!-- 핵심 스탯 카드 그리드 -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
+      <div class="bg-white rounded-2xl p-3.5 card-shadow border border-slate-200/70">
+        <p class="text-[11px] font-bold text-slate-500 mb-0.5">평균 내신 (5등급제)</p>
+        <div class="flex items-baseline gap-1.5">
+          <span class="text-2xl font-black ${state.gpa <= 1.5 ? 'text-emerald-600' : state.gpa <= 2.5 ? 'text-blue-600' : 'text-slate-800'}">${state.gpa.toFixed(2)}</span>
+          <span class="text-[11px] font-semibold text-slate-500">${state.rank}등/70명</span>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl p-3.5 card-shadow border border-slate-200/70">
+        <p class="text-[11px] font-bold text-slate-500 mb-0.5">모고 평균 백분위</p>
+        <div class="flex items-baseline gap-1.5">
+          <span class="text-2xl font-black text-indigo-700">${state.latestMock.avgPct}%</span>
+          <span class="text-[11px] font-semibold text-slate-500">${state.latestMock.grades.kor}/${state.latestMock.grades.math}/${state.latestMock.grades.eng}</span>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl p-3.5 card-shadow border border-slate-200/70">
+        <p class="text-[11px] font-bold text-slate-500 mb-0.5">생기부 · 의지력</p>
+        <div class="flex items-baseline gap-2">
+          <span class="text-xl font-black text-emerald-600">${Math.round(state.saenggibu)}</span>
+          <span class="text-xs text-slate-400">/</span>
+          <span class="text-xl font-black text-amber-600">${Math.round(state.willpower)}</span>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl p-3.5 card-shadow border border-slate-200/70">
+        <p class="text-[11px] font-bold text-slate-500 mb-0.5">월 학습 포인트</p>
+        <div class="flex items-baseline gap-1.5">
+          <span class="text-2xl font-black text-slate-900">${state.money}</span>
+          <span class="text-[11px] font-semibold text-slate-500">P</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 체력/스트레스 게이지 -->
+    <div class="bg-white rounded-2xl p-3.5 card-shadow border border-slate-200/70 mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <div class="flex justify-between text-xs font-bold mb-1">
+          <span class="text-emerald-700">💪 체력</span>
+          <span>${Math.round(state.stamina)} / 100</span>
+        </div>
+        <div class="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+          <div class="h-full bg-emerald-500 transition-all" style="width:${state.stamina}%"></div>
+        </div>
+      </div>
+      <div>
+        <div class="flex justify-between text-xs font-bold mb-1">
+          <span class="${state.stress >= 75 ? 'text-rose-600' : 'text-slate-700'}">😰 스트레스 ${state.stress >= 80 ? '(번아웃 주의!)' : ''}</span>
+          <span>${Math.round(state.stress)} / 100</span>
+        </div>
+        <div class="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+          <div class="h-full ${state.stress >= 75 ? 'bg-rose-500' : 'bg-amber-400'} transition-all" style="width:${state.stress}%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 탭 네비게이션 -->
+    <div class="flex gap-1.5 bg-slate-200/80 p-1 rounded-2xl mb-4">
+      ${[
+        ['action', '이번 달 행동'],
+        ['grades', '성적·모고'],
+        ['env', '학습 환경'],
+        ['log', '기록 로그']
+      ].map(([id, label]) => `
+        <button onclick="switchTab('${id}')" class="flex-1 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${currentTab === id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
+          ${label}
+        </button>
+      `).join('')}
+    </div>
+
+    <!-- 탭 콘텐츠 -->
+    <div id="tab-content">${renderTabContent()}</div>
+  `;
+}
+
+function switchTab(tab) {
+  currentTab = tab;
+  renderSchoolDashboard();
+}
+
+function renderTabContent() {
+  if (currentTab === 'action') return renderActionTab();
+  if (currentTab === 'grades') return renderGradesTab();
+  if (currentTab === 'env') return renderEnvTab();
+  return renderLogTab();
+}
+
+function renderActionTab() {
+  const actions = [
+    { id: 'naesin', icon: '📘', title: '수업·내신 집중', desc: '국·수·영·탐 내신 실력 고른 상승', tag: state.jeongsiFighter ? '정시파 비추천' : '내신 핵심' },
+    { id: 'setuk', icon: '📝', title: '수행평가·세특 관리', desc: '생기부 완성도 대폭 상승', tag: '학종 필수' },
+    { id: 'csat', icon: '🔥', title: '수능·모고 기출', desc: '모고·논술 사고력 집중 강화', tag: '정시/최저' },
+    { id: 'yaja', icon: '🌙', title: '야자·순공 올인', desc: '의지력 높을수록 대박! 체력 소모 큼', tag: state.inDorm ? '기숙사 보너스!' : '고효율' },
+    { id: 'club', icon: '🎯', title: '동아리 활동', desc: '생기부+인맥+스트레스 균형 관리', tag: '밸런스' },
+    { id: 'rest', icon: '😴', title: '충분한 휴식·수면', desc: '체력 대폭 회복 & 스트레스 감소', tag: '회복' },
+    { id: 'play', icon: '🎮', title: '친구랑 놀기·PC방', desc: '스트레스 대폭 해소, 의지력 소폭 감소', tag: '멘탈 케어' }
+  ];
+  if (state.dating) {
+    actions.push({ id: 'date', icon: '💕', title: '주말 데이트', desc: '스트레스 완전 해소, 인기·행복도 상승', tag: '연애 전용' });
+  }
+
+  return `
+    <div class="bg-white rounded-3xl p-4 sm:p-5 card-shadow border border-slate-200/70">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-black text-slate-900 text-base">이번 달(${state.grade}학년 ${state.month}월) 주력 행동을 선택하세요</h3>
+        <span class="text-xs font-semibold text-slate-500">1클릭 = 1개월 진행</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        ${actions.map(a => `
+          <button onclick="doMonthAction('${a.id}')" class="btn-press text-left p-4 rounded-2xl border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/40 transition flex items-start gap-3">
+            <span class="text-2xl leading-none mt-0.5">${a.icon}</span>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2 mb-0.5">
+                <span class="font-bold text-slate-900 text-sm">${a.title}</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 shrink-0">${a.tag}</span>
+              </div>
+              <p class="text-xs text-slate-600">${a.desc}</p>
+            </div>
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderGradesTab() {
+  const g5Table = [
+    ['국어', state.stats.kor],
+    ['수학', state.stats.math],
+    ['영어', state.stats.eng],
+    ['탐구', state.stats.inq]
+  ].map(([name, val]) => {
+    const r = skillToRank70(val);
+    const g = rankToGrade5(r);
+    return { name, val: Math.round(val), rank: r, g };
+  });
+
+  // 모의고사 추이 SVG 라인 그래프
+  const hist = state.mockHistory;
+  const w = 500, h = 140, pad = 22;
+  const pts = hist.map((m, i) => {
+    const x = hist.length === 1 ? w / 2 : pad + (i / (hist.length - 1)) * (w - pad * 2);
+    const y = h - pad - (m.avgPct / 100) * (h - pad * 2);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+
+  return `
+    <div class="space-y-4">
+      <div class="bg-white rounded-3xl p-4 sm:p-5 card-shadow border border-slate-200/70">
+        <h3 class="font-black text-slate-900 mb-3">과목별 5등급제 내신 예측 (학년당 70명 기준)</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="text-left text-xs text-slate-500 border-b border-slate-200">
+                <th class="pb-2">과목</th><th class="pb-2">실력</th><th class="pb-2">예상 석차</th><th class="pb-2">예상 등급</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${g5Table.map(row => `
+                <tr>
+                  <td class="py-2.5 font-bold">${row.name}</td>
+                  <td class="py-2.5">${row.val}점</td>
+                  <td class="py-2.5 text-slate-600">${row.rank}등 / 70명</td>
+                  <td class="py-2.5">
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${row.g === 1 ? 'bg-emerald-100 text-emerald-800' : row.g === 2 ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-700'}">${row.g}등급</span>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-2">컷 기준: 1등급 7등(10%) · 2등급 24등(34%) · 3등급 46등(66%) · 4등급 63등(90%) · 5등급 70등</p>
+      </div>
+
+      <div class="bg-white rounded-3xl p-4 sm:p-5 card-shadow border border-slate-200/70">
+        <h3 class="font-black text-slate-900 mb-2">모의고사 평균 백분위 추이</h3>
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-36 bg-slate-50 rounded-2xl border border-slate-100">
+          <line x1="${pad}" y1="${pad}" x2="${w - pad}" y2="${pad}" stroke="#e2e8f0" stroke-dasharray="4" />
+          <line x1="${pad}" y1="${h / 2}" x2="${w - pad}" y2="${h / 2}" stroke="#e2e8f0" stroke-dasharray="4" />
+          <polyline fill="none" stroke="#4f46e5" stroke-width="3" points="${pts}" />
+          ${hist.map((m, i) => {
+            const x = hist.length === 1 ? w / 2 : pad + (i / (hist.length - 1)) * (w - pad * 2);
+            const y = h - pad - (m.avgPct / 100) * (h - pad * 2);
+            return `<circle cx="${x}" cy="${y}" r="4.5" fill="#4f46e5" />
+                    <text x="${x}" y="${y - 9}" text-anchor="middle" font-size="10" fill="#1e293b" font-weight="700">${m.avgPct}%</text>`;
+          }).join('')}
+        </svg>
+      </div>
+    </div>
+  `;
+}
+
+function renderEnvTab() {
+  const isVacation = [1, 2, 7, 8].includes(state.month);
+  const canChangeDorm = state.month === 3 || state.month === 8;
+
+  return `
+    <div class="space-y-4">
+      <!-- 동성학사 -->
+      <div class="bg-white rounded-3xl p-4 sm:p-5 card-shadow border border-slate-200/70">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <h3 class="font-black text-slate-900">🏠 거주지 · 동성학사</h3>
+          <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${state.inDorm ? 'bg-purple-100 text-purple-800' : 'bg-slate-100 text-slate-700'}">
+            ${state.inDorm ? '입사 중' : '통학 중'}
+          </span>
+        </div>
+        ${state.inDorm ? `<p class="text-xs text-slate-600 mb-3">룸메이트: <b>${state.roommate}</b> · 누적 벌점: <b>${state.dormPenalty}점</b> (3점 시 강제 퇴사 경고)</p>` : `<p class="text-xs text-slate-600 mb-3">현재 집에서 통학 중입니다. 매달 통학 체력이 소폭 소모됩니다.</p>`}
+        <button onclick="toggleDorm()" ${canChangeDorm ? '' : 'disabled'}
+          class="px-4 py-2 rounded-xl text-xs font-bold transition ${canChangeDorm ? 'bg-purple-600 text-white hover:bg-purple-700' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+          ${canChangeDorm ? (state.inDorm ? '이번 학기 통학으로 전환' : '이번 학기 동성학사 입사') : '입사/퇴사 변경은 3월·8월에만 가능'}
+        </button>
+      </div>
+
+      <!-- 인강 플랫폼 -->
+      <div class="bg-white rounded-3xl p-4 sm:p-5 card-shadow border border-slate-200/70">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="font-black text-slate-900">💻 인강 플랫폼 (1곳 선택)</h3>
+          ${state.ingangSite ? `<span class="text-xs font-bold text-indigo-700">완강률 ${Math.round(state.ingangProgress)}%</span>` : ''}
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          ${INGANG_SITES.map(site => {
+            const active = state.ingangSite === site.id;
+            return `
+              <button onclick="selectIngang('${site.id}')" class="text-left p-3.5 rounded-2xl border-2 transition ${active ? 'border-indigo-600 bg-indigo-50/70' : 'border-slate-200 hover:border-slate-300'}">
+                <div class="flex justify-between items-center mb-1">
+                  <span class="font-bold text-sm text-slate-900">${site.name}</span>
+                  <span class="text-[11px] font-bold text-indigo-700">${site.cost}P/월</span>
+                </div>
+                <p class="text-[11px] font-semibold text-slate-500 mb-1">${site.tag}</p>
+                <p class="text-[11px] text-slate-600 leading-snug">${site.desc}</p>
+              </button>
+            `;
+          }).join('')}
+        </div>
+        ${state.ingangSite ? `<button onclick="selectIngang(null)" class="mt-2.5 text-xs font-bold text-rose-600 hover:underline">인강 구독 해지하기</button>` : ''}
+      </div>
+
+      <!-- 학원 모듈 -->
+      <div class="bg-white rounded-3xl p-4 sm:p-5 card-shadow border border-slate-200/70">
+        <h3 class="font-black text-slate-900 mb-2">🏫 학원 & 관리형 독학관 (중복 등록 가능)</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          ${ACADEMY_LIST.map(ac => {
+            const active = state.academies.includes(ac.id);
+            const locked = ac.seasonalOnly && !isVacation && !active;
+            return `
+              <button onclick="toggleAcademy('${ac.id}')" ${locked ? 'disabled' : ''}
+                class="text-left p-3.5 rounded-2xl border-2 transition ${active ? 'border-emerald-600 bg-emerald-50/70' : locked ? 'border-slate-100 bg-slate-50 opacity-60 cursor-not-allowed' : 'border-slate-200 hover:border-slate-300'}">
+                <div class="flex justify-between items-center mb-1">
+                  <span class="font-bold text-sm text-slate-900">${ac.name}</span>
+                  <span class="text-[11px] font-bold ${active ? 'text-emerald-700' : 'text-slate-600'}">${active ? '등록 중' : `${ac.cost}P/월`}</span>
+                </div>
+                <p class="text-[11px] font-semibold text-slate-500 mb-1">${ac.type}${ac.seasonalOnly ? ' · 방학 한정' : ''}</p>
+                <p class="text-[11px] text-slate-600">${ac.desc}</p>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderLogTab() {
+  return `
+    <div class="bg-white rounded-3xl p-4 sm:p-5 card-shadow border border-slate-200/70">
+      <h3 class="font-black text-slate-900 mb-3">3년간의 기록 타임라인</h3>
+      <div class="space-y-2 max-h-96 overflow-y-auto scroll-thin pr-1">
+        ${state.log.map(item => `
+          <div class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+            <span class="text-[11px] font-bold text-slate-500 shrink-0 w-20">${item.time}</span>
+            <p class="text-xs sm:text-sm text-slate-800">${item.text}</p>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+// =========================================================================
+// 6. 학습 환경 토글 & 월간 턴 진행
+// =========================================================================
+
+function toggleDorm() {
+  state.inDorm = !state.inDorm;
+  if (state.inDorm) {
+    const roommates = ['열공형(조용하고 학구적)', '코골이형(수면 방해 주의)', '수다형(친화력 최상·수다 주의)'];
+    state.roommate = roommates[Math.floor(Math.random() * roommates.length)];
+    showToast(`동성학사 입사 완료! 룸메이트: ${state.roommate}`, 'success');
+    state.log.unshift({ time: timeStr(state), text: `🏠 동성학사 입사 (${state.roommate})`, type: 'info' });
+  } else {
+    showToast('통학으로 전환했습니다.', 'info');
+    state.log.unshift({ time: timeStr(state), text: '🚌 동성학사 퇴사 → 통학 전환', type: 'info' });
+  }
+  saveGame();
+  renderSchoolDashboard();
+}
+
+function selectIngang(siteId) {
+  if (!siteId) {
+    state.ingangSite = null;
+    showToast('인강 구독을 해지했습니다.', 'info');
+  } else {
+    const site = INGANG_SITES.find(s => s.id === siteId);
+    state.ingangSite = siteId;
+    state.ingangProgress = 0;
+    showToast(`${site.name} 패스 등록!`, 'success');
+  }
+  saveGame();
+  renderSchoolDashboard();
+}
+
+function toggleAcademy(acId) {
+  const idx = state.academies.indexOf(acId);
+  const ac = ACADEMY_LIST.find(a => a.id === acId);
+  if (idx >= 0) {
+    state.academies.splice(idx, 1);
+    showToast(`${ac.name} 수강 종료`, 'info');
+  } else {
+    state.academies.push(acId);
+    showToast(`${ac.name} 등록 완료!`, 'success');
+  }
+  saveGame();
+  renderSchoolDashboard();
+}
+
+function doMonthAction(actionId) {
+  // 매달 기본 용돈/학습 포인트 지급
+  state.money += 65;
+
+  // 기본 환경 효과 계산 (기숙사 / 인강 / 학원 / 연애 / 반장)
+  if (state.inDorm) {
+    state.dormMonths += 1;
+    if (state.roommate.includes('열공')) state.willpower = clamp(state.willpower + 1.5);
+    if (state.roommate.includes('코골이')) state.stress = clamp(state.stress + 3);
+    if (state.roommate.includes('수다')) state.stress = clamp(state.stress - 2);
+  } else {
+    state.stamina = clamp(state.stamina - 3);
+  }
+
+  let hasAntiSlack = false;
+  let totalCost = 0;
+
+  // 학원 효과
+  state.academies.forEach(id => {
+    const ac = ACADEMY_LIST.find(a => a.id === id);
+    if (!ac) return;
+    if (state.money >= ac.cost) {
+      state.money -= ac.cost;
+      totalCost += ac.cost;
+      state.stamina = clamp(state.stamina - ac.staminaCost * 0.5);
+      state.stats.kor = clamp(state.stats.kor + (ac.naesinBonus + ac.csatBonus) * 0.3);
+      state.stats.math = clamp(state.stats.math + (ac.naesinBonus + ac.csatBonus) * 0.35);
+      state.stats.eng = clamp(state.stats.eng + (ac.naesinBonus + ac.csatBonus) * 0.25);
+      state.stats.inq = clamp(state.stats.inq + (ac.naesinBonus + ac.csatBonus) * 0.3);
+      if (ac.antiSlack) hasAntiSlack = true;
+    } else {
+      showToast(`${ac.name} 수강료 부족으로 이번 달 미적용!`, 'warn');
+    }
+  });
+
+  // 인강 효과 & 인강 적금(의지력 부족 페널티)
+  if (state.ingangSite) {
+    const site = INGANG_SITES.find(s => s.id === state.ingangSite);
+    if (state.money >= site.cost) {
+      state.money -= site.cost;
+      const slackChance = hasAntiSlack ? 0 : Math.max(0, (70 - state.willpower) / 110);
+      if (Math.random() < slackChance) {
+        showToast(`📺 ${site.name} 켜놓고 유튜브를 봐버렸다... (인강 적금)`, 'warn');
+        state.stress = clamp(state.stress - 4);
+      } else {
+        const avgSkill = (state.stats.kor + state.stats.math + state.stats.eng + state.stats.inq) / 4;
+        const mult = avgSkill >= 75 ? site.topBoost : avgSkill >= 55 ? site.midBoost : site.baseBoost;
+        state.stats.kor = clamp(state.stats.kor + 1.2 * mult);
+        state.stats.math = clamp(state.stats.math + 1.4 * mult);
+        state.stats.inq = clamp(state.stats.inq + 1.2 * mult);
+        state.ingangProgress = clamp(state.ingangProgress + 16);
+        if (state.ingangProgress >= 100 && site.id === 'daebak') {
+          state.money += 40;
+          state.ingangProgress = 0;
+          showToast('🎉 대박마이맥 완강 환급 보너스 +40P!', 'success');
+        }
+      }
+    }
+  }
+
+  // 주력 행동 적용
+  const effMult = 0.7 + (state.stamina / 200) + (state.willpower / 300);
+  if (actionId === 'naesin') {
+    const bonus = state.jeongsiFighter ? 0.6 : 1.0;
+    state.stats.kor = clamp(state.stats.kor + 2.8 * effMult * bonus);
+    state.stats.math = clamp(state.stats.math + 2.8 * effMult * bonus);
+    state.stats.eng = clamp(state.stats.eng + 2.6 * effMult * bonus);
+    state.stats.inq = clamp(state.stats.inq + 2.6 * effMult * bonus);
+    state.stamina = clamp(state.stamina - 7);
+    state.stress = clamp(state.stress + 6);
+  } else if (actionId === 'setuk') {
+    state.saenggibu = clamp(state.saenggibu + 5.5 * effMult);
+    state.stamina = clamp(state.stamina - 6);
+    state.stress = clamp(state.stress + 5);
+  } else if (actionId === 'csat') {
+    const m = state.jeongsiFighter ? 1.35 : 1.0;
+    state.stats.kor = clamp(state.stats.kor + 2.6 * effMult * m);
+    state.stats.math = clamp(state.stats.math + 3.0 * effMult * m);
+    state.stats.inq = clamp(state.stats.inq + 2.8 * effMult * m);
+    state.stats.nonsul = clamp(state.stats.nonsul + 3.2 * m);
+    state.stamina = clamp(state.stamina - 8);
+    state.stress = clamp(state.stress + 7);
+  } else if (actionId === 'yaja') {
+    const dormBonus = state.inDorm ? 1.25 : 1.0;
+    state.stats.kor = clamp(state.stats.kor + 2.4 * effMult * dormBonus);
+    state.stats.math = clamp(state.stats.math + 2.6 * effMult * dormBonus);
+    state.stats.eng = clamp(state.stats.eng + 2.0 * effMult * dormBonus);
+    state.stats.inq = clamp(state.stats.inq + 2.4 * effMult * dormBonus);
+    state.willpower = clamp(state.willpower + 2);
+    state.stamina = clamp(state.stamina - 10);
+    state.stress = clamp(state.stress + 8);
+  } else if (actionId === 'club') {
+    state.saenggibu = clamp(state.saenggibu + 3.5);
+    state.popular = clamp(state.popular + 4);
+    state.stress = clamp(state.stress - 6);
+    state.stamina = clamp(state.stamina - 4);
+  } else if (actionId === 'rest') {
+    state.stamina = clamp(state.stamina + 20);
+    state.stress = clamp(state.stress - 14);
+  } else if (actionId === 'play') {
+    state.stamina = clamp(state.stamina + 6);
+    state.stress = clamp(state.stress - 22);
+    state.willpower = clamp(state.willpower - 2);
+  } else if (actionId === 'date') {
+    state.stress = clamp(state.stress - 25);
+    state.popular = clamp(state.popular + 5);
+    state.stamina = clamp(state.stamina - 4);
+  }
+
+  // 연애 / 반장 자동 패시브
+  if (state.dating) {
+    state.stress = clamp(state.stress - 5);
+    state.stamina = clamp(state.stamina - 2);
+  }
+  if (state.isPresident) {
+    state.saenggibu = clamp(state.saenggibu + 1.2);
+    state.stamina = clamp(state.stamina - 2);
+  }
+
+  // 번아웃 체크
+  if (state.stress >= 100) {
+    state.stress = 65;
+    state.stamina = clamp(state.stamina - 10);
+    showToast('🥵 번아웃 발생! 강제 휴식으로 이번 달 효율이 떨어졌다.', 'danger');
+    state.log.unshift({ time: timeStr(state), text: '🥵 스트레스 한계 도달 — 번아웃 발생!', type: 'warn' });
+  }
+
+  // 정기 이벤트 큐 구성
+  queueScheduledEvents();
+  if (modalQueue.length > 0) {
+    runNextModal();
+  } else {
+    advanceMonth();
+  }
+}
+
+function queueScheduledEvents() {
+  const { grade, month } = state;
+
+  // 1학년 3월 동아리 홍보 부스
+  if (grade === 1 && month === 3) {
+    modalQueue.push(() => showChoiceModal('🎪 동아리 홍보 부스 주간',
+      '하성고 13개 창체 동아리와 자율 동아리가 부스를 열었다. 미리 구경하고 선배 눈도장을 찍어두면 다음 달 면접에 유리하다!',
+      [
+        { label: '열심히 돌아다니며 눈도장 찍기 (면접 가산점 획득)', fn: () => { state.clubBoothVisited = true; showToast('창체 동아리 면접 가산점 획득!', 'success'); } },
+        { label: '일찍 집에 가서 쉬기 (체력+10, 스트레스-6)', fn: () => { state.stamina = clamp(state.stamina + 10); state.stress = clamp(state.stress - 6); } }
+      ]));
+  }
+
+  // 1학년 4월 필수 창체 동아리 & 자율 동아리 지원
+  if (grade === 1 && month === 4 && !state.creativeClub) {
+    modalQueue.push(() => showClubSelectModal());
+  }
+
+  // 매 학기 초(3월·8월) 반장 선거 (1-3 제외)
+  if ((month === 3 || month === 8) && !(grade === 1 && month === 3)) {
+    modalQueue.push(() => showPresidentElectionModal());
+  }
+
+  // 3학년 3월: 자습동아리 이동 & 정시 파이터 전환
+  if (grade === 3 && month === 3) {
+    modalQueue.push(() => showGrade3TransitionModal());
+  }
+
+  // 시험 달 (4, 6, 10, 12월) — 3학년 10, 12월 제외
+  if ([4, 6, 10, 12].includes(month) && !(grade === 3 && month >= 10)) {
+    modalQueue.push(() => showExamModal(month === 4 || month === 10 ? '중간고사' : '기말고사'));
+  }
+
+  // 모의고사 달 (3, 6, 9월)
+  if ([3, 6, 9].includes(month) && !(grade === 1 && month === 3)) {
+    modalQueue.push(() => showMockModal());
+  }
+
+  // 3학년 9월 → 수시 접수 전환!
+  if (grade === 3 && month === 9) {
+    modalQueue.push(() => {
+      state.phase = 'susi_apply';
+      saveGame();
+      renderApp();
+    });
+    return;
+  }
+
+  // 랜덤 이벤트 (45% 확률)
+  if (Math.random() < 0.45 && modalQueue.length < 2) {
+    const candidates = RANDOM_EVENTS.filter(ev => ev.condition(state));
+    if (candidates.length > 0) {
+      const ev = candidates[Math.floor(Math.random() * candidates.length)];
+      modalQueue.push(() => showChoiceModal(ev.title, ev.desc,
+        ev.choices.map(ch => ({ label: ch.label, fn: () => { const msg = ch.effect(state); showToast(msg, 'info'); } }))
+      ));
+    }
+  }
+}
+
+function advanceMonth() {
+  // 방학 특강 자동 정리
+  if (![1, 2, 7, 8].includes(state.month)) {
+    state.academies = state.academies.filter(id => id !== 'vacation_final');
+  }
+  state.month += 1;
+  if (state.month > 12) {
+    state.month = 1;
+    state.grade += 1;
+    state.isPresident = false;
+  }
+  saveGame();
+  renderApp();
+}
+
+// =========================================================================
+// 7. 모달 컴포넌트들
+// =========================================================================
+
+function runNextModal() {
+  if (modalQueue.length === 0) {
+    closeModal();
+    advanceMonth();
+    return;
+  }
+  const fn = modalQueue.shift();
+  fn();
+}
+
+function openModal(html) {
+  const root = document.getElementById('modal-root');
+  root.innerHTML = `<div class="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl animate-pop max-h-[90vh] overflow-y-auto scroll-thin">${html}</div>`;
+  root.classList.remove('hidden');
+  root.classList.add('flex');
+}
+
+function closeModal() {
+  const root = document.getElementById('modal-root');
+  root.classList.add('hidden');
+  root.classList.remove('flex');
+  root.innerHTML = '';
+}
+
+function showChoiceModal(title, desc, choices) {
+  openModal(`
+    <h3 class="text-lg font-black text-slate-900 mb-2">${title}</h3>
+    <p class="text-sm text-slate-600 leading-relaxed mb-4">${desc}</p>
+    <div class="space-y-2">
+      ${choices.map((c, idx) => `
+        <button id="mc-btn-${idx}" class="btn-press w-full text-left p-3.5 rounded-2xl border-2 border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/50 text-sm font-bold text-slate-800 transition">
+          ${c.label}
+        </button>
+      `).join('')}
+    </div>
+  `);
+  choices.forEach((c, idx) => {
+    document.getElementById(`mc-btn-${idx}`).onclick = () => {
+      c.fn();
+      saveGame();
+      runNextModal();
+    };
+  });
+}
+
+function showClubSelectModal() {
+  openModal(`
+    <h3 class="text-lg font-black text-slate-900 mb-1">🎯 1학년 4월 · 창체 동아리 지원 (필수 1곳)</h3>
+    <p class="text-xs text-slate-600 mb-3">인기 동아리(Vitalis, 로직코드, 프리즘)는 경쟁률로 탈락할 수 있습니다! (홍보부스 가산점: ${state.clubBoothVisited ? '있음 +15%' : '없음'})</p>
+    <div class="space-y-1.5 max-h-60 overflow-y-auto scroll-thin pr-1 mb-4">
+      ${CLUBS_CREATIVE.map(c => `
+        <button onclick="applyCreativeClub('${c.id}')" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/40 transition flex justify-between items-center gap-2">
+          <div>
+            <p class="font-bold text-sm text-slate-900">${c.name} <span class="text-xs text-indigo-600 font-semibold">· ${c.category}</span></p>
+            <p class="text-[11px] text-slate-500">${c.desc}</p>
+          </div>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${c.popularity >= 0.75 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">
+            ${c.popularity >= 0.75 ? '인기 최상' : '무난'}
+          </span>
+        </button>
+      `).join('')}
+    </div>
+    <p class="text-[11px] text-slate-400">※ 창체 동아리 배정 후 자율 동아리(S-ATE / LUMINOUS)를 추가 선택할 수 있습니다.</p>
+  `);
+}
+
+function applyCreativeClub(clubId) {
+  const club = CLUBS_CREATIVE.find(c => c.id === clubId);
+  const passBonus = (state.clubBoothVisited ? 0.15 : 0) + (state.saenggibu / 200);
+  const passChance = Math.min(0.98, (1.28 - club.popularity) + passBonus);
+
+  if (Math.random() < passChance) {
+    state.creativeClub = club.id;
+    state.saenggibu = clamp(state.saenggibu + club.saenggibuBoost);
+    state.log.unshift({ time: timeStr(state), text: `🎯 창체 동아리 [${club.name}] 최종 합격!`, type: 'info' });
+    showToast(`${club.name} 합격!`, 'success');
+  } else {
+    const fallback = ['새벽별', '노고지리', 'EDGE', '체육볶음'][Math.floor(Math.random() * 4)];
+    const fbObj = CLUBS_CREATIVE.find(c => c.id === fallback);
+    state.creativeClub = fbObj.id;
+    state.saenggibu = clamp(state.saenggibu + fbObj.saenggibuBoost - 1);
+    state.log.unshift({ time: timeStr(state), text: `😥 [${club.name}] 경쟁 탈락 → 여유 동아리 [${fbObj.name}] 배정`, type: 'warn' });
+    showToast(`${club.name} 탈락... ${fbObj.name} 배정됨`, 'warn');
+  }
+  saveGame();
+  showAutoClubModal();
+}
+
+function showAutoClubModal() {
+  openModal(`
+    <h3 class="text-lg font-black text-slate-900 mb-1">🎸 자율 동아리 추가 지원 (선택)</h3>
+    <p class="text-xs text-slate-600 mb-3">대입 생기부에는 직접 반영되지 않지만(0점), 스트레스 대폭 해소와 청춘 이벤트가 폭발합니다!</p>
+    <div class="space-y-2 mb-3">
+      ${CLUBS_AUTO.map(c => `
+        <button onclick="joinAutoClub('${c.id}')" class="w-full text-left p-3.5 rounded-2xl border-2 border-slate-200 hover:border-pink-500 hover:bg-pink-50/40 transition">
+          <p class="font-bold text-sm text-slate-900">${c.name} (${c.category})</p>
+          <p class="text-xs text-slate-600">${c.desc}</p>
+        </button>
+      `).join('')}
+      <button onclick="joinAutoClub(null)" class="w-full p-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-700">
+        안 들어가고 공부에 집중할래
+      </button>
+    </div>
+  `);
+}
+
+function joinAutoClub(clubId) {
+  if (clubId) {
+    const club = CLUBS_AUTO.find(c => c.id === clubId);
+    const pos = club.positions[Math.floor(Math.random() * club.positions.length)];
+    state.autoClub = club.id;
+    state.autoClubPos = pos;
+    state.stress = clamp(state.stress - 10);
+    state.log.unshift({ time: timeStr(state), text: `✨ 자율 동아리 [${club.name} · ${pos}] 입부!`, type: 'event' });
+    showToast(`${club.name} (${pos}) 입부 완료!`, 'success');
+  }
+  saveGame();
+  runNextModal();
+}
+
+function showPresidentElectionModal() {
+  showChoiceModal(
+    `🏅 ${state.grade}학년 ${state.month === 3 ? '1' : '2'}학기 반장 선거`,
+    '출마해서 당선되면 생기부 리더십 평가가 크게 오르지만, 매달 학급 업무로 체력이 소폭 소모됩니다.',
+    [
+      { label: '당당하게 출마한다! (인기/운에 따라 당락 결정)', fn: () => {
+        const win = Math.random() < (0.45 + state.popular / 180);
+        if (win) {
+          state.isPresident = true;
+          state.presidentCount += 1;
+          state.saenggibu = clamp(state.saenggibu + 6);
+          state.log.unshift({ time: timeStr(state), text: `🏅 ${state.grade}학년 반장 당선!`, type: 'info' });
+          showToast('🎉 반장 당선! 리더십 생기부 상승!', 'success');
+        } else {
+          state.stress = clamp(state.stress + 5);
+          showToast('아쉽게 낙선했다. 다음 기회를 노리자.', 'warn');
+        }
+      }},
+      { label: '공부에 집중하기 위해 불출마', fn: () => { state.willpower = clamp(state.willpower + 2); } }
+    ]
+  );
+}
+
+function showGrade3TransitionModal() {
+  showChoiceModal(
+    '🎓 고3 진급 — 핵심 전략 선택',
+    '3학년이 되었다! 현실 고증에 따라 기존 창체 동아리 대신 [자습동아리]로 이동하거나, 내신을 버리고 [정시 파이터]로 전환할 수 있다.',
+    [
+      { label: '자습동아리 이동 + 정시 파이터 전환 (수능 올인)', fn: () => {
+        state.creativeClub = 'SELF_STUDY'; state.jeongsiFighter = true;
+        state.log.unshift({ time: timeStr(state), text: '🔥 3학년 자습동아리 이동 & 정시 파이터 선언!', type: 'event' });
+      }},
+      { label: '자습동아리 이동 + 수시·정시 병행 유지', fn: () => {
+        state.creativeClub = 'SELF_STUDY';
+        state.log.unshift({ time: timeStr(state), text: '📚 3학년 자습동아리 이동 (수시·정시 병행)', type: 'info' });
+      }},
+      { label: '기존 창체 동아리 유지 + 수시 끝판왕 도전', fn: () => {
+        state.saenggibu = clamp(state.saenggibu + 4);
+        state.log.unshift({ time: timeStr(state), text: '🎯 기존 창체 동아리 유지로 마지막 세특 완성', type: 'info' });
+      }}
+    ]
+  );
+}
+
+function showExamModal(examName) {
+  const subjects = [
+    ['국어', state.stats.kor],
+    ['수학', state.stats.math],
+    ['영어', state.stats.eng],
+    ['탐구', state.stats.inq]
+  ];
+  const rows = subjects.map(([n, s]) => {
+    const rank = skillToRank70(s, (Math.random() - 0.5) * 8);
+    const g = rankToGrade5(rank);
+    const cutNote = rank === 8 ? ' (1명 차이로 2등급 하락!)' : rank === 25 ? ' (아깝게 3등급!)' : '';
+    return { n, rank, g, cutNote };
+  });
+  const avgGpa = rows.reduce((a, r) => a + r.g, 0) / rows.length;
+  const avgRank = Math.round(rows.reduce((a, r) => a + r.rank, 0) / rows.length);
+
+  state.gpa = avgGpa;
+  state.rank = avgRank;
+  state.gpaHistory.push({ time: `${state.grade}-${state.month}`, gpa: avgGpa });
+  state.log.unshift({ time: timeStr(state), text: `📋 ${examName} 결과: 평균 ${avgGpa.toFixed(2)}등급 (${avgRank}등/70명)`, type: 'exam' });
+  saveGame();
+
+  openModal(`
+    <h3 class="text-lg font-black text-slate-900 mb-1">📋 ${state.grade}학년 ${state.month}월 ${examName} 성적표</h3>
+    <p class="text-xs text-slate-500 mb-3">하성고 학년 인원 70명 기준 5등급제 산출 결과</p>
+    <div class="bg-slate-50 rounded-2xl p-3.5 mb-3 flex items-center justify-between">
+      <div><p class="text-xs text-slate-500">평균 내신</p><p class="text-2xl font-black text-indigo-700">${avgGpa.toFixed(2)}등급</p></div>
+      <div class="text-right"><p class="text-xs text-slate-500">예상 학년 석차</p><p class="text-xl font-black text-slate-900">${avgRank}등 / 70명</p></div>
+    </div>
+    <div class="space-y-2 mb-4">
+      ${rows.map(r => `
+        <div class="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 text-sm">
+          <span class="font-bold">${r.n}</span>
+          <span class="text-xs text-slate-600">${r.rank}등/70명<span class="text-rose-600 font-bold">${r.cutNote}</span></span>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${r.g === 1 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}">${r.g}등급</span>
+        </div>
+      `).join('')}
+    </div>
+    <button onclick="runNextModal()" class="btn-press w-full py-3 rounded-2xl navy-grad text-white font-bold">확인</button>
+  `);
+}
+
+function showMockModal() {
+  const m = computeMockResult(state.stats, state.grade, false, state.stress, state.stamina);
+  state.latestMock = m;
+  state.mockHistory.push({ time: `${state.grade}-${state.month}`, avgPct: m.avgPct, grades: m.grades });
+  state.log.unshift({ time: timeStr(state), text: `📊 ${state.grade}학년 ${state.month}월 모의고사: 평균 백분위 ${m.avgPct}% (${m.grades.kor}/${m.grades.math}/${m.grades.eng})`, type: 'exam' });
+  saveGame();
+
+  openModal(`
+    <h3 class="text-lg font-black text-slate-900 mb-1">📊 ${state.grade}학년 ${state.month}월 전국연합학력평가</h3>
+    <p class="text-xs text-slate-500 mb-3">${state.grade === 3 ? '재수생·반수생 유입으로 등급 컷이 빡세졌습니다!' : '9등급제 기준 예측 성적표입니다.'}</p>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+      ${[
+        ['국어', m.grades.kor, m.percentiles.kor],
+        ['수학', m.grades.math, m.percentiles.math],
+        ['영어', m.grades.eng, '절대'],
+        ['탐구', m.grades.inq1, m.percentiles.inq1]
+      ].map(([n, g, p]) => `
+        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-center">
+          <p class="text-[11px] font-bold text-slate-500">${n}</p>
+          <p class="text-2xl font-black text-indigo-700">${g}등급</p>
+          <p class="text-[10px] text-slate-500">${typeof p === 'number' ? `백분위 ${p}%` : p}</p>
+        </div>
+      `).join('')}
+    </div>
+    <button onclick="runNextModal()" class="btn-press w-full py-3 rounded-2xl navy-grad text-white font-bold">확인</button>
+  `);
+}
+
+function confirmRestart() {
+  openModal(`
+    <h3 class="text-lg font-black text-slate-900 mb-2">처음부터 다시 시작할까요?</h3>
+    <p class="text-sm text-slate-600 mb-4">현재 저장된 하성고등학교 입시 기록이 삭제됩니다.</p>
+    <div class="flex gap-2">
+      <button onclick="closeModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 font-bold text-sm text-slate-700">취소</button>
+      <button onclick="clearSave(); state = null; closeModal(); renderStartScreen();" class="flex-1 py-2.5 rounded-xl bg-rose-600 font-bold text-sm text-white">초기화</button>
+    </div>
+  `);
+}
+
+// =========================================================================
+// 8. 수시 9월 원서 접수 (105개 대학 필터 + 진학사 1~9칸 예측)
+// =========================================================================
+
+function renderSusiApply() {
+  const susi6Count = susiCart.filter(c => UNIVERSITIES.find(u => u.id === c.univId).ticketType === 'SUSI_6').length;
+  const groups = ['ALL', ...new Set(UNIVERSITIES.map(u => u.group))];
+  const filtered = UNIVERSITIES.filter(u => {
+    const matchG = activeUnivFilter.group === 'ALL' || u.group === activeUnivFilter.group;
+    const matchS = !activeUnivFilter.search || u.name.includes(activeUnivFilter.search) || u.region.includes(activeUnivFilter.search);
+    return matchG && matchS;
+  });
+
+  const app = document.getElementById('app');
+  app.innerHTML = `
+    <div class="navy-grad rounded-3xl p-5 text-white card-shadow mb-4">
+      <h2 class="text-xl sm:text-2xl font-black mb-1">📨 3학년 9월 · 수시 원서 접수</h2>
+      <p class="text-xs sm:text-sm text-slate-200">일반 4년제(SUSI_6) 최대 <b>6장</b> + 과기원/사관/경찰/전문대(EXTRA) 추가 지원 가능 · 현재 일반: <b>${susi6Count} / 6장</b></p>
+      <div class="mt-3 flex flex-wrap gap-2 text-xs font-bold">
+        <span class="px-2.5 py-1 rounded-full bg-white/15">내신 ${state.gpa.toFixed(2)}등급</span>
+        <span class="px-2.5 py-1 rounded-full bg-white/15">생기부 ${Math.round(state.saenggibu)}</span>
+        <span class="px-2.5 py-1 rounded-full bg-white/15">모고 평균 ${state.latestMock.avgPct}%</span>
+      </div>
+    </div>
+
+    <!-- 장바구니 -->
+    <div class="bg-white rounded-3xl p-4 card-shadow border border-slate-200/70 mb-4">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="font-black text-sm text-slate-900">내 수시 지원 목록 (${susiCart.length}곳)</h3>
+        <button onclick="submitSusiAndTakeCsat()" ${susiCart.length === 0 ? 'disabled' : ''}
+          class="btn-press px-4 py-2 rounded-xl text-xs sm:text-sm font-black ${susiCart.length > 0 ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}">
+          접수 완료 & 수능 응시 →
+        </button>
+      </div>
+      ${susiCart.length === 0 ? `<p class="text-xs text-slate-400 py-2">아래 105개 대학 목록에서 원하는 대학과 전형을 담아주세요.</p>` : `
+        <div class="flex flex-wrap gap-2">
+          ${susiCart.map((c, idx) => {
+            const u = UNIVERSITIES.find(x => x.id === c.univId);
+            const tLabel = c.track === 'gyogwa' ? '교과' : c.track === 'hakjong' ? '학종' : '논술';
+            return `
+              <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-900">
+                <span>${u.name} (${tLabel})</span>
+                <button onclick="susiCart.splice(${idx}, 1); renderSusiApply();" class="text-rose-500 hover:text-rose-700 ml-1">✕</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `}
+    </div>
+
+    <!-- 필터 -->
+    <div class="bg-white rounded-3xl p-4 card-shadow border border-slate-200/70">
+      <div class="flex flex-wrap gap-2 mb-3">
+        <input type="text" placeholder="대학명·지역 검색..." value="${activeUnivFilter.search}"
+          oninput="activeUnivFilter.search = this.value; renderSusiApply();"
+          class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm flex-1 min-w-[160px]" />
+        <select onchange="activeUnivFilter.group = this.value; renderSusiApply();" class="px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm font-semibold">
+          ${groups.map(g => `<option value="${g}" ${activeUnivFilter.group === g ? 'selected' : ''}>${g === 'ALL' ? '전체 그룹 (105곳)' : g}</option>`).join('')}
+        </select>
+      </div>
+      <div class="space-y-2 max-h-[460px] overflow-y-auto scroll-thin pr-1">
+        ${filtered.map(u => {
+          const evalH = evalSusiApp(state, u, 'hakjong', state.major);
+          const evalG = evalSusiApp(state, u, 'gyogwa', state.major);
+          const kanH = getKanInfo(evalH.finalProb);
+          const kanG = getKanInfo(evalG.finalProb);
+          const inCart = susiCart.some(c => c.univId === u.id);
+          return `
+            <div class="p-3 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-bold text-sm text-slate-900">${u.name}</span>
+                  <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${u.tier}</span>
+                  <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${u.ticketType === 'EXTRA' ? 'bg-purple-100 text-purple-700' : 'bg-blue-50 text-blue-700'}">${u.ticketType === 'EXTRA' ? '6장외' : '수시6장'}</span>
+                  ${!u.locksJeongsi ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">정시가능</span>` : ''}
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5">
+                  ${u.region} · 교과컷 ${u.gyogwaCut.toFixed(2)} · 학종컷 ${u.hakjongCut.toFixed(2)} · 최저 ${u.minCsat ? `${u.minCsat.count}합${u.minCsat.maxSum}` : '없음'}
+                </p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+                <button onclick="addToSusiCart('${u.id}', 'gyogwa')" ${inCart ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold kan-badge-${kanG.kan} ${inCart ? 'opacity-40' : 'hover:opacity-90'}">교과 ${kanG.kan}칸</button>
+                <button onclick="addToSusiCart('${u.id}', 'hakjong')" ${inCart ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold kan-badge-${kanH.kan} ${inCart ? 'opacity-40' : 'hover:opacity-90'}">학종 ${kanH.kan}칸</button>
+                <button onclick="addToSusiCart('${u.id}', 'nonsul')" ${inCart ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-800 text-white ${inCart ? 'opacity-40' : 'hover:bg-slate-900'}">논술</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function addToSusiCart(univId, track) {
+  const u = UNIVERSITIES.find(x => x.id === univId);
+  if (susiCart.some(c => c.univId === univId)) return;
+  const susi6Count = susiCart.filter(c => UNIVERSITIES.find(x => x.id === c.univId).ticketType === 'SUSI_6').length;
+  if (u.ticketType === 'SUSI_6' && susi6Count >= 6) {
+    showToast('일반 4년제 수시는 최대 6장까지만 지원 가능합니다!', 'warn');
+    return;
+  }
+  susiCart.push({ univId, track, majorField: state.major });
+  showToast(`${u.name} (${track === 'gyogwa' ? '교과' : track === 'hakjong' ? '학종' : '논술'}) 담기 완료!`, 'success');
+  renderSusiApply();
+}
+
+function submitSusiAndTakeCsat() {
+  state.month = 11;
+  state.susiApps = [...susiCart];
+  // 11월 실제 수능 응시!
+  const csat = computeMockResult(state.stats, 3, true, state.stress, state.stamina);
+  state.finalCsat = csat;
+  state.log.unshift({ time: '3학년 11월', text: `🔥 실제 수능 응시 완료! 평균 백분위 ${csat.avgPct}% (${csat.grades.kor}/${csat.grades.math}/${csat.grades.eng})`, type: 'exam' });
+
+  // 수시 결과 미리 계산 (연도별 빵꾸/폭발 & 면접 변수)
+  state.susiResults = state.susiApps.map(app => {
+    const u = UNIVERSITIES.find(x => x.id === app.univId);
+    const yearShift = (Math.random() - 0.5) * 5.0;
+    const interviewMod = (Math.random() - 0.5) * 8.0;
+    const ev = evalSusiApp(state, u, app.track, app.majorField, yearShift, interviewMod);
+    let status = '불합격', detail = '불합격', waitlistRank = null;
+    if (!ev.csatCheck.pass) {
+      status = '최저탈락'; detail = ev.csatCheck.detail;
+    } else {
+      const r = Math.random();
+      if (r < ev.firstProb) { status = '최초합격'; detail = '축하합니다! 최초 합격했습니다!'; }
+      else if (r < ev.finalProb) {
+        const maxT = Math.max(1, Math.round(u.quota * u.waitlistRate));
+        waitlistRank = Math.max(1, Math.ceil(Math.random() * maxT));
+        status = '충원합격'; detail = `예비 ${waitlistRank}번 → 추가 합격 전화!`;
+      }
+    }
+    return { univId: u.id, univName: u.name, track: app.track, region: u.region, locksJeongsi: u.locksJeongsi, status, detail, waitlistRank, revealed: false };
+  });
+
+  state.jeongsiLocked = state.susiResults.some(r => (r.status === '최초합격' || r.status === '충원합격') && r.locksJeongsi);
+  state.phase = 'susi_result';
+  saveGame();
+  renderApp();
+}
+
+// =========================================================================
+// 9. 수시 발표 연출 (카드 개봉 + 모르는 지역번호 추합 전화)
+// =========================================================================
+
+function renderSusiResult() {
+  const allRevealed = state.susiResults.every(r => r.revealed);
+  const c = state.finalCsat;
+  const app = document.getElementById('app');
+
+  app.innerHTML = `
+    <div class="navy-grad rounded-3xl p-5 text-white card-shadow mb-4">
+      <h2 class="text-xl sm:text-2xl font-black mb-1">🎉 12월 · 수능 성적표 & 수시 합격 발표</h2>
+      <p class="text-xs sm:text-sm text-slate-200 mb-3">지원한 카드를 하나씩 눌러 결과를 확인하세요!</p>
+      <div class="flex flex-wrap gap-2 text-xs font-bold">
+        <span class="px-2.5 py-1 rounded-full bg-amber-400 text-slate-900">수능 국${c.grades.kor} · 수${c.grades.math} · 영${c.grades.eng} · 탐${c.grades.inq1}/${c.grades.inq2}</span>
+        <span class="px-2.5 py-1 rounded-full bg-white/15">평균 백분위 ${c.avgPct}%</span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+      ${state.susiResults.map((r, i) => `
+        <button onclick="revealSusiCard(${i})" ${r.revealed ? 'disabled' : ''}
+          class="p-5 rounded-3xl border-2 text-left transition ${r.revealed
+            ? (r.status === '최초합격' || r.status === '충원합격' ? 'bg-emerald-50 border-emerald-500' : 'bg-slate-50 border-slate-300')
+            : 'bg-white border-indigo-400 hover:bg-indigo-50 cursor-pointer btn-press'}">
+          <p class="text-xs font-bold text-slate-500 mb-1">${r.track === 'gyogwa' ? '학생부 교과' : r.track === 'hakjong' ? '학생부 종합' : '논술'}</p>
+          <p class="text-lg font-black text-slate-900 mb-1">${r.univName}</p>
+          ${r.revealed
+            ? `<p class="text-sm font-black ${r.status === '최초합격' || r.status === '충원합격' ? 'text-emerald-700' : 'text-rose-600'}">${r.status}</p>
+               <p class="text-xs text-slate-600 mt-0.5">${r.detail}</p>`
+            : `<p class="text-sm font-bold text-indigo-600 mt-2">👉 눌러서 결과 확인하기</p>`}
+        </button>
+      `).join('')}
+    </div>
+
+    ${allRevealed ? `
+      <div class="bg-white rounded-3xl p-5 card-shadow border border-slate-200 text-center">
+        ${state.jeongsiLocked ? `
+          <p class="text-sm font-bold text-emerald-700 mb-2">수시 합격 확정! (일반 4년제/전문대 합격으로 정시 지원은 자동 차단됩니다.)</p>
+          <button onclick="state.phase = 'ending'; saveGame(); renderApp();" class="btn-press px-6 py-3.5 rounded-2xl navy-grad text-white font-black">
+            졸업 커리어 카드 보기 →
+          </button>
+        ` : `
+          <p class="text-sm font-bold text-indigo-700 mb-2">정시 지원 자격이 살아있습니다! 가·나·다군 원서 접수로 이동합니다.</p>
+          <button onclick="state.phase = 'jeongsi_apply'; saveGame(); renderApp();" class="btn-press px-6 py-3.5 rounded-2xl bg-indigo-600 text-white font-black">
+            정시 가·나·다군 지원하기 →
+          </button>
+        `}
+      </div>
+    ` : ''}
+  `;
+}
+
+function revealSusiCard(idx) {
+  const r = state.susiResults[idx];
+  if (r.revealed) return;
+  r.revealed = true;
+  if (r.status === '충원합격') {
+    const areaCode = r.region.includes('서울') ? '02' : r.region.includes('인천') ? '032' : '031';
+    const fakeNum = `${areaCode}-${Math.floor(200 + Math.random() * 700)}-${Math.floor(1000 + Math.random() * 8999)}`;
+    openModal(`
+      <div class="text-center py-2">
+        <div class="text-5xl mb-3 animate-ring inline-block">📞</div>
+        <p class="text-xs font-bold text-slate-500">모르는 번호로 전화가 왔습니다</p>
+        <p class="text-2xl font-black text-slate-900 mb-3">${fakeNum}</p>
+        <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 mb-4">
+          <p class="text-sm font-bold text-emerald-900">"${r.univName} 입학처입니다.<br/>예비 ${r.waitlistRank}번 충원합격을 축하드립니다!"</p>
+        </div>
+        <button onclick="closeModal(); renderSusiResult();" class="btn-press w-full py-3 rounded-2xl bg-emerald-600 text-white font-black">네! 감사합니다!!</button>
+      </div>
+    `);
+  }
+  saveGame();
+  renderSusiResult();
+}
+
+// =========================================================================
+// 10. 정시 가·나·다군 접수 & 발표 & 졸업 엔딩 카드
+// =========================================================================
+
+function renderJeongsiApply() {
+  const filtered = UNIVERSITIES.filter(u => !activeUnivFilter.search || u.name.includes(activeUnivFilter.search));
+  const usedGroups = jeongsiCart.map(id => UNIVERSITIES.find(u => u.id === id).jeongsiGroup);
+  const c = state.finalCsat;
+
+  document.getElementById('app').innerHTML = `
+    <div class="navy-grad rounded-3xl p-5 text-white card-shadow mb-4">
+      <h2 class="text-xl sm:text-2xl font-black mb-1">🎯 12월 말 · 정시 가·나·다군 원서 접수</h2>
+      <p class="text-xs sm:text-sm text-slate-200">가군 1장 / 나군 1장 / 다군 1장 (+ 군외 추가 가능) · 수능 평균 백분위 <b>${c.avgPct}%</b></p>
+    </div>
+
+    <div class="bg-white rounded-3xl p-4 card-shadow border border-slate-200/70 mb-4">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="font-black text-sm text-slate-900">내 정시 지원 목록 (${jeongsiCart.length}곳)</h3>
+        <button onclick="submitJeongsi()" ${jeongsiCart.length === 0 ? 'disabled' : ''}
+          class="btn-press px-4 py-2 rounded-xl text-xs sm:text-sm font-black ${jeongsiCart.length > 0 ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-400'}">
+          정시 결과 확인 →
+        </button>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        ${jeongsiCart.map((id, i) => {
+          const u = UNIVERSITIES.find(x => x.id === id);
+          return `<div class="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-900">
+            [${u.jeongsiGroup}] ${u.name} <button onclick="jeongsiCart.splice(${i},1); renderJeongsiApply();" class="text-rose-500 ml-1">✕</button>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="bg-white rounded-3xl p-4 card-shadow border border-slate-200/70">
+      <input type="text" placeholder="대학명 검색..." value="${activeUnivFilter.search}"
+        oninput="activeUnivFilter.search = this.value; renderJeongsiApply();"
+        class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm mb-3" />
+      <div class="space-y-2 max-h-[460px] overflow-y-auto scroll-thin pr-1">
+        ${filtered.map(u => {
+          const ev = evalJeongsiApp(state, u);
+          const kan = getKanInfo(ev.finalProb);
+          const added = jeongsiCart.includes(u.id);
+          const groupFull = u.jeongsiGroup !== '군외' && usedGroups.includes(u.jeongsiGroup);
+          return `
+            <div class="p-3 rounded-2xl border border-slate-200 flex items-center justify-between gap-2">
+              <div>
+                <p class="font-bold text-sm text-slate-900">
+                  <span class="text-xs px-1.5 py-0.5 rounded bg-slate-900 text-white mr-1">${u.jeongsiGroup}</span>${u.name}
+                </p>
+                <p class="text-[11px] text-slate-500">환산컷 ${u.jeongsiCut.toFixed(1)} · 내 환산점수 ${ev.score.toFixed(1)}</p>
+              </div>
+              <button onclick="addToJeongsiCart('${u.id}')" ${(added || groupFull) ? 'disabled' : ''}
+                class="px-3 py-1.5 rounded-xl text-xs font-bold kan-badge-${kan.kan} ${(added || groupFull) ? 'opacity-40 cursor-not-allowed' : ''}">
+                ${added ? '담김' : `${kan.kan}칸 (${kan.label})`}
+              </button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function addToJeongsiCart(univId) {
+  const u = UNIVERSITIES.find(x => x.id === univId);
+  if (u.jeongsiGroup !== '군외' && jeongsiCart.some(id => UNIVERSITIES.find(x => x.id === id).jeongsiGroup === u.jeongsiGroup)) {
+    showToast(`${u.jeongsiGroup}군은 이미 1곳을 선택했습니다!`, 'warn');
+    return;
+  }
+  jeongsiCart.push(univId);
+  renderJeongsiApply();
+}
+
+function submitJeongsi() {
+  state.jeongsiResults = jeongsiCart.map(id => {
+    const u = UNIVERSITIES.find(x => x.id === id);
+    const ev = evalJeongsiApp(state, u, (Math.random() - 0.5) * 5.0);
+    const r = Math.random();
+    const status = r < ev.firstProb ? '최초합격' : r < ev.finalProb ? '충원합격' : '불합격';
+    return { univId: u.id, univName: u.name, group: u.jeongsiGroup, status };
+  });
+  state.phase = 'jeongsi_result';
+  saveGame();
+  renderApp();
+}
+
+function renderJeongsiResult() {
+  document.getElementById('app').innerHTML = `
+    <div class="navy-grad rounded-3xl p-5 text-white card-shadow mb-4">
+      <h2 class="text-xl sm:text-2xl font-black mb-1">📢 정시 최종 합격 발표</h2>
+      <p class="text-xs sm:text-sm text-slate-200">3년간의 치열했던 하성고 입시가 막을 내렸습니다.</p>
+    </div>
+    <div class="space-y-2.5 mb-5">
+      ${state.jeongsiResults.map(r => `
+        <div class="p-4 rounded-2xl border-2 flex justify-between items-center ${r.status !== '불합격' ? 'bg-emerald-50 border-emerald-500' : 'bg-white border-slate-200'}">
+          <div>
+            <p class="text-xs font-bold text-slate-500">${r.group}</p>
+            <p class="text-lg font-black text-slate-900">${r.univName}</p>
+          </div>
+          <span class="px-3 py-1 rounded-full text-sm font-black ${r.status !== '불합격' ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}">${r.status}</span>
+        </div>
+      `).join('')}
+    </div>
+    <button onclick="state.phase = 'ending'; saveGame(); renderApp();" class="btn-press w-full py-4 rounded-2xl navy-grad text-white font-black text-lg">
+      졸업 커리어 카드 보기 →
+    </button>
+  `;
+}
+
+function renderEndingCard() {
+  const passedSusi = (state.susiResults || []).filter(r => r.status === '최초합격' || r.status === '충원합격');
+  const passedJeongsi = (state.jeongsiResults || []).filter(r => r.status === '최초합격' || r.status === '충원합격');
+  const allPassed = [...passedSusi.map(r => `${r.univName} (수시 ${r.status})`), ...passedJeongsi.map(r => `${r.univName} (정시 ${r.status})`)];
+  const finalLabel = allPassed.length > 0 ? allPassed[0] : '재수 종합학원 / 새로운 진로 도전';
+  const creativeName = state.creativeClub === 'SELF_STUDY' ? '자습동아리' : (CLUBS_CREATIVE.find(c => c.id === state.creativeClub)?.name || '없음');
+  const autoName = CLUBS_AUTO.find(c => c.id === state.autoClub)?.name || '없음';
+  const c = state.finalCsat || state.latestMock;
+
+  document.getElementById('app').innerHTML = `
+    <div class="max-w-2xl mx-auto animate-pop">
+      <div class="navy-grad rounded-3xl p-6 sm:p-8 text-white card-shadow mb-4 text-center">
+        <p class="text-xs font-bold text-indigo-200 mb-2">하성고등학교 졸업 커리어 카드</p>
+        <h2 class="text-3xl font-black mb-1">${state.name}</h2>
+        <p class="text-sm text-slate-300 mb-4">${state.archetypeName}</p>
+        <div class="bg-white/15 rounded-2xl p-4 inline-block min-w-[260px]">
+          <p class="text-[11px] text-amber-300 font-bold mb-1">최종 진로</p>
+          <p class="text-xl font-black">${finalLabel}</p>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-3xl p-5 sm:p-6 card-shadow border border-slate-200/80 mb-4 space-y-4">
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-center">
+          <div class="p-3 rounded-2xl bg-slate-50"><p class="text-[11px] text-slate-500 font-bold">최종 내신</p><p class="text-xl font-black text-indigo-700">${state.gpa.toFixed(2)}</p></div>
+          <div class="p-3 rounded-2xl bg-slate-50"><p class="text-[11px] text-slate-500 font-bold">수능 백분위</p><p class="text-xl font-black text-indigo-700">${c.avgPct}%</p></div>
+          <div class="p-3 rounded-2xl bg-slate-50"><p class="text-[11px] text-slate-500 font-bold">생기부</p><p class="text-xl font-black text-emerald-600">${Math.round(state.saenggibu)}</p></div>
+        </div>
+        <div class="text-sm text-slate-700 space-y-1.5 bg-slate-50 p-4 rounded-2xl">
+          <p>🏠 동성학사 거주 기간: <b>${state.dormMonths}개월</b></p>
+          <p>🎯 창체 동아리: <b>${creativeName}</b> · 자율 동아리: <b>${autoName}</b></p>
+          <p>🏅 반장 경력: <b>${state.presidentCount}회</b></p>
+          <p>📋 합격 대학 목록: <b>${allPassed.length > 0 ? allPassed.join(', ') : '없음 (다음 기회에!)'}</b></p>
+        </div>
+        <button onclick="clearSave(); state = null; renderStartScreen();" class="btn-press w-full py-4 rounded-2xl navy-grad text-white font-black text-lg">
+          다시 입학하기 🔄
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+// 초기 실행
+window.onload = () => {
+  renderStartScreen();
+};
+</script>
+  <script>
+/* ===== 하성 시뮬레이터 패치: 원본 </body> 바로 위에 붙여넣기 ===== */
+(() => {
+// 1. 이모티콘 제거 + 인강 이름
+const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{2714}\u{2716}-\u{27BF}\u{FE0F}\u{200D}]\s?/gu;
+const NAMES = { metal: '멜론스터디', daebak: '하성마이맥', etoday: '수현킹왕짱' };
+INGANG_SITES.forEach(s => s.name = NAMES[s.id]);
+function clean() {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let n;
+  while ((n = w.nextNode())) {
+    const el = n.parentElement;
+    if (el.closest('script,style')) continue;
+    const t = n.nodeValue.replace(EMOJI, '').replaceAll('대박마이맥', '하성마이맥');
+    if (t !== n.nodeValue) {
+      n.nodeValue = t;
+      if (!el.textContent.trim() && !el.children.length) el.style.display = 'none';
+    }
+  }
+}
+new MutationObserver(clean).observe(document.body, { childList: true, subtree: true, characterData: true });
+
+// 2. 난이도 상향
+UNIVERSITIES.forEach(u => {
+  u.gyogwaCut = Math.max(1, +(u.gyogwaCut * 0.93).toFixed(2));
+  u.hakjongCut = Math.max(1, +(u.hakjongCut * 0.93).toFixed(2));
+  u.jeongsiCut = Math.min(98.5, u.jeongsiCut + 1.5);
+  u.saenggibuReq = Math.min(95, u.saenggibuReq + 4);
+});
+// 학년이 오를수록 경쟁이 빡세짐
+skillToRank70 = (skill, noise = 0) => {
+  const grade = state ? state.grade : 1;
+  const z = (clamp(skill + noise * 1.6, 5, 100) - (59 + (grade - 1) * 4)) / 15;
+  return clamp(Math.round((1 - 1 / (1 + Math.exp(-1.7 * z))) * 70) + 1, 1, 70);
+};
+const mock0 = computeMockResult;
+computeMockResult = (stats, grade, ...rest) => {
+  const s = { ...stats };
+  ['kor', 'math', 'eng', 'inq'].forEach(k => s[k] -= 1 + (grade - 1) * 3);
+  return mock0(s, grade, ...rest);
+};
+// 논술 컷을 대학 수준에 맞춤 (원본은 모든 대학이 동일)
+const susi0 = evalSusiApp;
+evalSusiApp = (st, u, track, major, shift = 0, iv = 0) => {
+  const r = susi0(st, u, track, major, shift, iv);
+  if (track === 'nonsul') {
+    r.cut = u.jeongsiCut - 6;
+    r.firstProb = r.csatCheck.pass ? sigmoid(r.score - r.cut + shift, 0.3) : 0;
+    r.finalProb = r.csatCheck.pass ? sigmoid(r.score - r.cut + r.cutShift + shift, 0.3) : 0;
+  }
+  return r;
+};
+let before = null;
+const action0 = doMonthAction;
+doMonthAction = id => {
+  before = { ...state.stats, sg: state.saenggibu };
+  state.money -= 25; // 월 지급 65P -> 40P
+  action0(id);
+};
+const queue0 = queueScheduledEvents;
+queueScheduledEvents = () => {
+  const tired = state.stamina < 30 || state.stress >= 75 ? 0.5 : 1;
+  const scale = (old, now) => now <= old ? now
+    : old + (now - old) * 0.82 * tired * (old >= 85 ? 0.4 : old >= 70 ? 0.65 : 1);
+  ['kor', 'math', 'eng', 'inq', 'nonsul'].forEach(k => {
+    state.stats[k] = clamp(scale(before[k], state.stats[k]) - 0.35); // 매달 망각
+  });
+  state.saenggibu = scale(before.sg, state.saenggibu);
+  state.stress = clamp(state.stress + ([4, 6, 10, 12].includes(state.month) ? 4 : 2));
+  if (state.stress >= 90) {
+    state.stress = 60;
+    state.stamina = clamp(state.stamina - 20);
+    ['kor', 'math', 'eng', 'inq'].forEach(k => state.stats[k] = clamp(state.stats[k] - 2));
+    showToast('번아웃! 체력과 성적이 떨어졌다.', 'danger');
+  }
+  queue0();
+};
+// 내신 시험: 1학년은 통합사회·통합과학 따로
+showExamModal = examName => {
+  const st = state.stats;
+  const subjects = [['국어', st.kor], ['수학', st.math], ['영어', st.eng],
+    ...(state.grade === 1 ? [['통합사회', st.inq], ['통합과학', st.inq]] : [['탐구', st.inq]])];
+  const luck = (n) => Math.floor(Math.random() * (2 * n + 1)) - n;
+  const today = luck(3); // 그날 컨디션 (전 과목 공통)
+  const rows = subjects.map(([n, v]) => {
+    const drop = state.slump ? 6 + Math.floor(Math.random() * 7) : 0; // 번아웃 후 첫 시험
+    const rank = clamp(skillToRank70(v, (Math.random() - 0.5) * 8) + drop + today + luck(4), 1, 70);
+    return { n, rank, g: rankToGrade5(rank) };
+  });
+  const avg = rows.reduce((a, r) => a + r.g, 0) / rows.length;
+  const rank = Math.round(rows.reduce((a, r) => a + r.rank, 0) / rows.length);
+  state.slump = false;
+  state.gpa = avg;
+  state.rank = rank;
+  state.gpaHistory.push({ time: `${state.grade}-${state.month}`, gpa: avg });
+  state.log.unshift({ time: timeStr(state), text: `${examName} 결과: 평균 ${avg.toFixed(2)}등급 (${rank}등/70명)`, type: 'exam' });
+  saveGame();
+  openModal(`<h3 class="text-lg font-black mb-1">${state.grade}학년 ${state.month}월 ${examName} 성적표</h3>
+    <p class="text-sm mb-3">이번 시험 평균 <b>${avg.toFixed(2)}등급</b> · ${rank}등/70명</p>
+    <div class="space-y-2 mb-4">${rows.map(r => `<div class="flex justify-between p-2.5 rounded-xl border border-slate-200 text-sm">
+      <b>${r.n}</b><span>${r.rank}등/70명</span><b>${r.g}등급</b></div>`).join('')}</div>
+    <button onclick="runNextModal()" class="btn-press w-full py-3 rounded-2xl navy-grad text-white font-bold">확인</button>`);
+};
+// 내신은 마지막 시험이 아니라 전체 시험 평균
+const exam0 = showExamModal;
+showExamModal = name => {
+  exam0(name);
+  state.gpa = state.gpaHistory.reduce((a, h) => a + h.gpa, 0) / state.gpaHistory.length;
+  saveGame();
+};
+
+// 3. 한 대학에 여러 전형 지원 (각각 1장씩 차감)
+const has = (id, t) => susiCart.some(c => c.univId === id && c.track === t);
+addToSusiCart = (univId, track) => {
+  const u = UNIVERSITIES.find(x => x.id === univId);
+  const six = susiCart.filter(c => UNIVERSITIES.find(x => x.id === c.univId).ticketType === 'SUSI_6').length;
+  if (has(univId, track)) return;
+  if (u.ticketType === 'SUSI_6' && six >= 6) return showToast('일반 4년제 수시는 최대 6장입니다!', 'warn');
+  susiCart.push({ univId, track, majorField: state.major });
+  renderSusiApply();
+};
+const apply0 = renderSusiApply;
+renderSusiApply = () => {
+  apply0();
+  document.querySelectorAll('button[onclick^="addToSusiCart"]').forEach(b => {
+    const [, id, t] = b.getAttribute('onclick').match(/'(.+?)', '(.+?)'/);
+    b.disabled = has(id, t);
+    b.classList.toggle('opacity-40', b.disabled);
+  });
+};
+
+// 4. 수능 성적표 (수시 합격해도 표시)
+function csatCard() {
+  const c = state.finalCsat;
+  if (!c) return '';
+  const g = c.grades, p = c.percentiles;
+  const engRaw = [0, 94, 85, 75, 65, 55, 45, 35, 25, 15][g.eng];
+  const rows = [
+    ['국어', Math.round(30 + p.kor * 0.7) + ' / 100', p.kor, g.kor],
+    ['수학', Math.round(30 + p.math * 0.7) + ' / 100', p.math, g.math],
+    ['영어', engRaw + ' / 100', '절대평가', g.eng],
+    ['탐구1', Math.round(15 + p.inq1 * 0.35) + ' / 50', p.inq1, g.inq1],
+    ['탐구2', Math.round(15 + p.inq2 * 0.35) + ' / 50', p.inq2, g.inq2]
+  ];
+  return `<div class="bg-white rounded-3xl p-4 card-shadow border border-slate-200 mb-4">
+    <h3 class="font-black mb-2">수능 성적표</h3>
+    <table class="w-full text-sm text-center">
+      <tr class="text-xs text-slate-500"><th>과목</th><th>원점수</th><th>백분위</th><th>등급</th></tr>
+      ${rows.map(r => `<tr class="border-t"><td class="py-2 font-bold">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="font-black text-indigo-700">${r[3]}등급</td></tr>`).join('')}
+    </table></div>`;
+}
+const result0 = renderSusiResult;
+renderSusiResult = () => {
+  result0();
+  document.querySelector('#app > div').insertAdjacentHTML('afterend', csatCard());
+};
+
+// 5. 여러 곳 합격하면 등록할 대학 선택
+const ending0 = renderEndingCard;
+renderEndingCard = () => {
+  const ok = r => r.status === '최초합격' || r.status === '충원합격';
+  const track = { gyogwa: '교과', hakjong: '학종', nonsul: '논술' };
+  const list = [
+    ...(state.susiResults || []).filter(ok).map(r => `${r.univName} (수시 ${track[r.track]})`),
+    ...(state.jeongsiResults || []).filter(ok).map(r => `${r.univName} (정시 ${r.group})`)
+  ];
+  const app = document.getElementById('app');
+  if (list.length > 1 && !list.includes(state.chosenUniv)) {
+    app.innerHTML = `<div class="navy-grad rounded-3xl p-5 text-white mb-4"><h2 class="text-xl font-black">어느 대학에 등록할까?</h2><p class="text-sm">${list.length}곳 합격! 한 곳만 고를 수 있어.</p></div>${csatCard()}
+      <div class="space-y-2">${list.map((l, i) => `<button data-i="${i}" class="pick w-full p-4 rounded-2xl bg-white border-2 border-slate-200 hover:border-indigo-500 text-left font-black">${l}</button>`).join('')}</div>`;
+    app.querySelectorAll('.pick').forEach(b => b.onclick = () => {
+      state.chosenUniv = list[b.dataset.i];
+      saveGame();
+      renderEndingCard();
+    });
+    return;
+  }
+  ending0();
+  if (list.length > 1) {
+    app.querySelector('.bg-white\\/15 p:last-child').textContent = state.chosenUniv;
+  }
+  app.firstElementChild.insertAdjacentHTML('beforeend', csatCard());
+};
+})();
+
+/* ===== 2차 패치 ===== */
+(() => {
+CLUBS_AUTO[0].desc = '축제 무대의 주인공! 스트레스 폭발 해소.';
+CLUBS_CREATIVE.find(c => c.id === 'Vitalis').desc = '의학·보건 주제 탐구와 발표 중심의 메디컬 동아리';
+const LUCKY = 'LOGICODE';
+
+// 생기부 수치와 미반영 문구 숨기기
+function hide() {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let n;
+  while ((n = w.nextNode())) {
+    const el = n.parentElement;
+    if (el.closest('script,style')) continue;
+    const t = n.nodeValue
+      .replace('생기부 미반영이지만 ', '')
+      .replace('대입 생기부에는 직접 반영되지 않지만(0점), ', '')
+      .replace(/생기부 ?[+\-]?\d+(, )?/g, '');
+    if (t !== n.nodeValue) {
+      n.nodeValue = t;
+      if (!el.textContent.trim() && !el.children.length) el.style.display = 'none';
+    }
+  }
+}
+new MutationObserver(hide).observe(document.body, { childList: true, subtree: true, characterData: true });
+const findP = text => [...document.querySelectorAll('#app p')].find(p => p.textContent.trim().startsWith(text));
+
+const dash0 = renderSchoolDashboard;
+renderSchoolDashboard = () => {
+  dash0();
+  const p = findP('생기부 · 의지력');
+  if (p) {
+    p.textContent = '의지력';
+    [...p.nextElementSibling.children].slice(0, 2).forEach(s => s.remove());
+  }
+};
+
+// 숨은 재능: 게임 시작 때 정해지고 화면에는 안 나옴
+const talent = () => state.talent ??= 0.7 + Math.random() * 0.6;
+const mock1 = computeMockResult;
+computeMockResult = (stats, ...rest) => {
+  const s = { ...stats };
+  if (state) ['kor', 'math', 'eng', 'inq'].forEach(k => s[k] += (talent() - 1) * 10);
+  return mock1(s, ...rest);
+};
+let prev = null;
+const action1 = doMonthAction;
+doMonthAction = id => { prev = { ...state.stats, sg: state.saenggibu }; action1(id); };
+const queue1 = queueScheduledEvents;
+queueScheduledEvents = () => {
+  if (state.month === 4 && state.grade > 1 && state.creativeClub !== 'SELF_STUDY') modalQueue.push(() => showClubSelectModal());
+  queue1();
+  const boost = (old, now) => now > old ? old + (now - old) * talent() : now;
+  ['kor', 'math', 'eng', 'inq', 'nonsul'].forEach(k => state.stats[k] = clamp(boost(prev[k], state.stats[k])));
+  state.saenggibu = clamp(boost(prev.sg, state.saenggibu));
+  if (state.creativeClub === LUCKY) {
+    state.saenggibu = clamp(state.saenggibu + 0.3);
+    state.stats.math = clamp(state.stats.math + 0.2);
+  }
+};
+
+// 동아리: 1차 지원(탈락 가능) -> 2차 모집, 매년 4월 변경
+const DEFUNCT = [
+  { id: '4H', name: '4H', category: '텃밭', desc: '교내 텃밭을 가꾸는 동아리' },
+  { id: '퀀텀', name: '퀀텀', category: '과학실험', desc: '과학 실험과 탐구 활동' },
+  { id: '연리당', name: '연리당', category: '토론', desc: '주제를 정해 토론하는 동아리' }
+];
+const SECOND = ['Vitalis', 'RICOSOUND', 'Highlight', '체육볶음', '가온FC', '새벽별', 'EDGE', '미동', '노고지리'];
+function secondRound(failed, reason) {
+  clubModal('2차 모집', reason + ' 추가 모집 중인 동아리 중 1곳을 골라.',
+    CLUBS_CREATIVE.filter(c => SECOND.includes(c.id) && c.id !== failed), join);
+}
+const clubName = id => id === 'SELF_STUDY' ? '자습동아리' : CLUBS_CREATIVE.find(c => c.id === id)?.name;
+const record = (key, value) => {
+  state[key] ??= [];
+  state[key].push(value);
+};
+function join(id) {
+  const first = !state.creativeClub;
+  const c = CLUBS_CREATIVE.find(x => x.id === id);
+  state.creativeClub = id;
+  state.saenggibu = clamp(state.saenggibu + c.saenggibuBoost * (first ? 1 : 0.5) + (id === LUCKY ? 2 : 0));
+  record('clubHistory', `${state.grade}학년 ${c.name}`);
+  state.log.unshift({ time: timeStr(state), text: `창체 동아리 [${c.name}] 합격`, type: 'info' });
+  showToast(`${c.name} 합격!`, 'success');
+  saveGame();
+  showAutoClubModal();
+}
+function clubModal(title, desc, clubs, onPick, keep) {
+  openModal(`<h3 class="text-lg font-black mb-1">${title}</h3>
+    <p class="text-xs text-slate-600 mb-3">${desc}</p>
+    <div class="space-y-1.5 max-h-60 overflow-y-auto scroll-thin mb-3">
+    ${clubs.map(c => `<button data-id="${c.id}" class="club w-full text-left p-3 rounded-xl border border-slate-200 hover:border-indigo-500">
+      <p class="font-bold text-sm">${c.name} <span class="text-xs text-indigo-600">${c.category}</span></p>
+      <p class="text-[11px] text-slate-500">${c.desc}</p></button>`).join('')}
+    </div>
+    ${keep ? '<button id="keep" class="w-full p-3 rounded-2xl bg-slate-100 text-sm font-bold">지금 동아리 유지하기</button>' : ''}`);
+  document.querySelectorAll('.club').forEach(b => b.onclick = () => onPick(b.dataset.id));
+  if (keep) document.getElementById('keep').onclick = () => { saveGame(); showAutoClubModal(); };
+}
+showClubSelectModal = () => {
+  const current = state.creativeClub;
+  clubModal(`${state.grade}학년 4월 동아리 지원`,
+    current ? `현재: ${clubName(current)}. 지원해서 떨어지면 지금 동아리에 남아.` : '1곳에 지원해. 떨어지면 2차 모집에 지원할 수 있어.',
+    [...CLUBS_CREATIVE.filter(c => c.id !== current), ...(state.grade === 1 ? DEFUNCT : [])], applyCreativeClub, !!current);
+};
+applyCreativeClub = id => {
+  const gone = DEFUNCT.find(c => c.id === id);
+  if (gone) {
+    state.log.unshift({ time: timeStr(state), text: `[${gone.name}] 인원 부족으로 폐지`, type: 'warn' });
+    return secondRound(id, `${gone.name}은 1차 모집 후 인원 부족으로 폐지됐어.`);
+  }
+  const FAIL = { LOGICODE: 0.25, PRISM: 0.40, SNS: 0.30, 'M&M': 0.30, RICOSOUND: 0.25 };
+  const chance = 1 - (FAIL[id] ?? 0.15) + (state.clubBoothVisited && state.grade === 1 ? 0.1 : 0);
+  if (Math.random() < Math.min(0.97, chance)) return join(id);
+  state.log.unshift({ time: timeStr(state), text: `[${clubName(id)}] 지원 탈락`, type: 'warn' });
+  if (state.creativeClub) {
+    showToast('탈락... 지금 동아리에 남는다.', 'warn');
+    saveGame();
+    return showAutoClubModal();
+  }
+  secondRound(id, '1차에서 떨어졌어.');
+};
+// 자율동아리가 이미 있으면 유지 / 변경 / 탈퇴
+const autoModal0 = showAutoClubModal;
+showAutoClubModal = () => {
+  if (state.grade === 1 || !state.autoClub) return autoModal0();
+  const now = CLUBS_AUTO.find(c => c.id === state.autoClub);
+  const others = CLUBS_AUTO.filter(c => c.id !== now.id);
+  openModal(`<h3 class="text-lg font-black mb-1">자율 동아리</h3>
+    <p class="text-sm text-slate-600 mb-3">현재: ${now.name}</p>
+    <div class="space-y-2">
+      <button id="a-keep" class="w-full p-3 rounded-2xl border-2 border-slate-200 text-sm font-bold">유지한다</button>
+      ${others.map(c => `<button data-id="${c.id}" class="a-change w-full p-3 rounded-2xl border-2 border-slate-200 text-sm font-bold">${c.name}(${c.category})로 바꾼다</button>`).join('')}
+      <button id="a-quit" class="w-full p-3 rounded-2xl bg-slate-100 text-sm font-bold">탈퇴한다</button>
+    </div>`);
+  document.getElementById('a-keep').onclick = () => { saveGame(); runNextModal(); };
+  document.querySelectorAll('.a-change').forEach(b => b.onclick = () => joinAutoClub(b.dataset.id));
+  document.getElementById('a-quit').onclick = () => joinAutoClub(null);
+};
+const auto0 = joinAutoClub;
+joinAutoClub = id => {
+  if (!id) { state.autoClub = null; state.autoClubPos = null; }
+  else if (id !== state.autoClub) record('autoHistory', `${state.grade}학년 ${CLUBS_AUTO.find(c => c.id === id).name}`);
+  else return runNextModal();
+  auto0(id);
+};
+
+// 마지막 화면: 거쳐 간 동아리 전부
+const ending1 = renderEndingCard;
+renderEndingCard = () => {
+  ending1();
+  findP('생기부')?.parentElement.remove();
+  const p = [...document.querySelectorAll('#app p')].find(x => x.textContent.includes('창체 동아리'));
+  if (!p) return;
+  const main = [...(state.clubHistory || [])];
+  if (state.creativeClub === 'SELF_STUDY') main.push('3학년 자습동아리');
+  p.innerHTML = `창체 동아리: <b>${main.join(', ') || clubName(state.creativeClub) || '없음'}</b><br>자율 동아리: <b>${(state.autoHistory || []).join(', ') || '없음'}</b>`;
+};
+
+// 칸 표시 없애기
+const plain = b => {
+  b.className = b.className.replace(/kan-badge-\d/, 'bg-slate-800 text-white');
+};
+const apply1 = renderSusiApply;
+renderSusiApply = () => {
+  apply1();
+  document.querySelectorAll('button[onclick^="addToSusiCart"]').forEach(b => {
+    plain(b);
+    b.textContent = b.textContent.replace(/ \d칸/, '');
+  });
+};
+const jeongsi0 = renderJeongsiApply;
+renderJeongsiApply = () => {
+  jeongsi0();
+  document.querySelectorAll('button[onclick^="addToJeongsiCart"]').forEach(b => {
+    plain(b);
+    if (b.textContent.includes('칸')) b.textContent = '지원';
+  });
+};
+})();
+
+/* ===== 3차 패치: 동성학사 벌점 ===== */
+(() => {
+const ev = RANDOM_EVENTS.find(e => e.id === 'dorm_chicken');
+ev.choices[0].label = '같이 먹는다! (스트레스-16, 체력+6 / 적발 시 벌점 4단계)';
+ev.choices[0].effect = s => {
+  s.stress = clamp(s.stress - 16);
+  s.stamina = clamp(s.stamina + 6);
+  if (Math.random() >= 0.38) return '안 들키고 완식 성공!';
+  s.dormPenalty += 4;
+  let msg = `적발! 벌점 4단계 추가 (누적 ${s.dormPenalty}단계)`;
+  if (s.dormPenalty >= 12) {
+    s.inDorm = false; s.dormBanned = true;
+    msg += ' · 동성학사 영구 퇴사';
+  } else if (s.dormPenalty >= 8) {
+    s.inDorm = false; s.dormSuspend = true;
+    msg += ' · 3주간 일시 퇴사';
+  }
+  s.log.unshift({ time: timeStr(s), text: msg, type: 'warn' });
+  return msg;
+};
+
+// 일시 퇴사는 다음 달 한 번 통학한 뒤 자동 복귀
+let serving = false;
+const action2 = doMonthAction;
+doMonthAction = id => { serving = !!state.dormSuspend; action2(id); };
+const queue2 = queueScheduledEvents;
+queueScheduledEvents = () => {
+  queue2();
+  if (serving) {
+    state.dormSuspend = false;
+    state.inDorm = true;
+    state.log.unshift({ time: timeStr(state), text: '일시 퇴사 종료, 동성학사 복귀', type: 'info' });
+  }
+};
+const toggle0 = toggleDorm;
+toggleDorm = () => {
+  if (state.dormBanned) return showToast('영구 퇴사라서 다시 입사할 수 없어.', 'danger');
+  if (state.dormSuspend) return showToast('일시 퇴사 기간이야.', 'warn');
+  toggle0();
+};
+const env0 = renderEnvTab;
+renderEnvTab = () => env0()
+  .replace('3점 시 강제 퇴사 경고', '8단계 3주 퇴사, 12단계 영구 퇴사')
+  .replace(/누적 벌점: <b>(\d+)점/, '누적 벌점: <b>$1단계');
+const dash1 = renderSchoolDashboard;
+renderSchoolDashboard = () => {
+  dash1();
+  const s = [...document.querySelectorAll('#app span')].find(x => x.textContent.includes('동성학사 (벌점'));
+  if (s) s.textContent = `동성학사 (벌점 ${state.dormPenalty}단계)`;
+};
+})();
+
+/* ===== 시작 내신 상향 ===== */
+(() => {
+const rank0 = skillToRank70;
+skillToRank70 = (skill, noise = 0) => {
+  if (state?.naesinEdge == null) return rank0(skill, noise);
+  const center = 62 + (state.grade - 1) * 7;
+  const z = (clamp(skill + state.naesinEdge + noise * 1.6, 5, 110) - center) / 15;
+  return clamp(Math.round((1 - 1 / (1 + Math.exp(-1.7 * z))) * 70) + 1, 1, 70);
+};
+const start0 = startNewGame;
+startNewGame = () => {
+  start0();
+  const youth = state.archetype === 'youth';
+  const g = youth ? 2.3 + Math.random() * 0.5 : 1.5 + Math.random() * 0.8;
+  const s = state.stats;
+  state.naesinEdge = 78.5 - (g - 1.5) * 16 - (s.kor + s.math + s.eng + s.inq) / 4;
+  state.gpa = g;
+  state.rank = Math.round(12 + (g - 1.5) * 19);
+  saveGame();
+  renderApp();
+};
+})();
+
+/* ===== 기숙사 탈락 · 포인트 운 · 장학금 ===== */
+(() => {
+const DORM_FAIL = 0.03;
+const addLog = (text, type = 'info') => state.log.unshift({ time: timeStr(state), text, type });
+const failDorm = () => {
+  state.inDorm = false;
+  state.dormTried = timeStr(state);
+  addLog('동성학사 지원 탈락 → 통학 (다음 3월·8월에 재지원)', 'warn');
+  showToast('동성학사에 떨어졌어. 이번 학기는 통학!', 'warn');
+  saveGame();
+  renderApp();
+};
+const start1 = startNewGame;
+startNewGame = () => {
+  start1();
+  if (state.inDorm && Math.random() < DORM_FAIL) {
+    state.dormMonths = 0;
+    failDorm();
+  }
+};
+const toggle1 = toggleDorm;
+toggleDorm = () => {
+  const applying = !state.inDorm && !state.dormBanned && !state.dormSuspend;
+  if (applying && state.dormTried === timeStr(state)) return showToast('이번에는 이미 떨어졌어. 다음에 다시 지원해.', 'warn');
+  if (applying && Math.random() < DORM_FAIL) return failDorm();
+  toggle1();
+};
+
+// 월 포인트: 10% 대박, 10% 쪽박, 나머지는 보통
+const between = (a, b) => Math.floor(a + Math.random() * (b - a + 1));
+const action3 = doMonthAction;
+doMonthAction = id => {
+  const r = Math.random();
+  const pay = r < 0.01 ? 10000 : r < 0.11 ? between(20, 30) : r > 0.9 ? between(125, 200) : between(45, 70);
+  state.money += pay - 40; // 기존 고정 40P를 대체
+  showToast(`이번 달 학습 포인트 +${pay}P`, pay >= 125 ? 'success' : pay <= 30 ? 'warn' : 'info');
+  action3(id);
+};
+
+// 성적 우수 보상
+const reward = (amount, name) => {
+  state.money += amount;
+  addLog(`${name} +${amount}P`, 'event');
+  showToast(`${name} +${amount}P!`, 'success');
+  saveGame();
+};
+const exam1 = showExamModal;
+showExamModal = name => {
+  exam1(name);
+  const g = state.gpaHistory.at(-1).gpa;
+  if (g <= 1.25) reward(40, '성적 장학금');
+  else if (g <= 1.75) reward(20, '성적 우수 용돈');
+};
+const mockModal0 = showMockModal;
+showMockModal = () => {
+  mockModal0();
+  if (state.latestMock.avgPct >= 90) reward(20, '모의고사 우수 용돈');
+};
+})();
+
+/* ===== 인강 1년 패스 ===== */
+(() => {
+const PRICE = { metal: 200, daebak: 130, etoday: 100 };
+INGANG_SITES.forEach(s => s.cost = 0); // 월 결제 없앰
+
+selectIngang = id => {
+  if (!id) return;
+  if (state.ingangSite) return showToast(`지금 패스가 ${state.passLeft ?? 12}개월 남았어.`, 'warn');
+  if (state.money < PRICE[id]) return showToast(`1년 패스는 ${PRICE[id]}P가 필요해.`, 'warn');
+  const site = INGANG_SITES.find(s => s.id === id);
+  state.money -= PRICE[id];
+  state.ingangSite = id;
+  state.ingangProgress = 0;
+  state.passLeft = 12;
+  state.log.unshift({ time: timeStr(state), text: `${site.name} 1년 패스 구매`, type: 'info' });
+  showToast(`${site.name} 1년 패스 등록!`, 'success');
+  saveGame();
+  renderSchoolDashboard();
+};
+const queue3 = queueScheduledEvents;
+queueScheduledEvents = () => {
+  if (state.ingangSite) {
+    state.passLeft = (state.passLeft ?? 12) - 1;
+    if (state.passLeft <= 0) {
+      state.ingangSite = null;
+      showToast('인강 1년 패스가 끝났어.', 'warn');
+    }
+  }
+  queue3();
+};
+const env1 = renderEnvTab;
+renderEnvTab = () => {
+  let i = 0;
+  return env1()
+    .replace(/>0P\/월</g, () => `>${PRICE[INGANG_SITES[i++].id]}P/년<`)
+    .replace('(1곳 선택)', state.ingangSite ? `(패스 ${state.passLeft ?? 12}개월 남음)` : '(1년 패스, 1곳 선택)')
+    .replace(/<button onclick="selectIngang\(null\)"[^>]*>[^<]*<\/button>/, '');
+};
+})();
+
+/* 시작 학습 포인트 250P */
+ARCHETYPES.forEach(a => a.stats.money = 350);
+
+/* ===== 초기 성적 숨김 · 의지력 숨김 · 지원 전 성적표 ===== */
+(() => {
+// 의지력 수치 숨기기
+function hideWill() {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let n;
+  while ((n = w.nextNode())) {
+    if (n.parentElement.closest('script,style')) continue;
+    const t = n.nodeValue
+      .replace(/의지력 ?[+\-]\d+(, )?/g, '')
+      .replace('의지력 높을수록 대박! ', '')
+      .replace(', 의지력 소폭 감소', '')
+      .replace(', )', ')');
+    if (t !== n.nodeValue) n.nodeValue = t;
+  }
+}
+new MutationObserver(hideWill).observe(document.body, { childList: true, subtree: true, characterData: true });
+
+// 시험을 보기 전에는 성적 없음
+const findP = text => [...document.querySelectorAll('#app p')].find(p => p.textContent.trim().startsWith(text));
+const blank = (label, note) => {
+  const p = findP(label);
+  if (p) p.nextElementSibling.innerHTML = `<span class="text-2xl font-black text-slate-400">-</span><span class="text-[11px] text-slate-500">${note}</span>`;
+};
+const dash2 = renderSchoolDashboard;
+renderSchoolDashboard = () => {
+  dash2();
+  if (!state.gpaHistory.length) blank('평균 내신', '시험 전');
+  if (state.mockHistory.length <= 1) blank('모고 평균 백분위', '응시 전');
+  const card = findP('의지력')?.parentElement;
+  if (card) {
+    card.parentElement.className = 'grid grid-cols-2 sm:grid-cols-3 gap-2.5 mb-4';
+    card.remove();
+  }
+};
+const grades0 = renderGradesTab;
+renderGradesTab = () => {
+  if (!state.gpaHistory.length && state.mockHistory.length <= 1) {
+    return '<div class="bg-white rounded-3xl p-5 card-shadow text-sm text-slate-500">아직 본 시험이 없어.</div>';
+  }
+  const all = state.mockHistory;
+  if (all.length > 1) state.mockHistory = all.slice(1); // 입학 시점 가상 기록 제외
+  const html = grades0();
+  state.mockHistory = all;
+  return html;
+};
+
+// 지원 전 성적표
+const label = t => t.replace(/(\d)-(\d+)/, '$1학년 $2월');
+function report(isJeongsi) {
+  const exams = state.gpaHistory.map(h => `<tr class="border-t"><td class="py-1">${label(h.time)}</td><td class="font-bold">${h.gpa.toFixed(2)}등급</td></tr>`).join('');
+  const table = (title, m) => `<p class="text-xs font-bold mt-3 mb-1">${title}</p>
+    <table class="w-full text-sm text-center"><tr class="text-xs text-slate-500"><th>과목</th><th>백분위</th><th>등급</th></tr>
+    ${[['국어', 'kor'], ['수학', 'math'], ['영어', 'eng'], ['탐구1', 'inq1'], ['탐구2', 'inq2']].map(([n, k]) =>
+      `<tr class="border-t"><td class="py-1">${n}</td><td>${k === 'eng' ? '절대평가' : m.percentiles[k]}</td><td class="font-bold">${m.grades[k]}등급</td></tr>`).join('')}</table>`;
+  return `<div class="bg-white rounded-3xl p-4 card-shadow border border-slate-200 mb-4">
+    <h3 class="font-black">내 성적표</h3>
+    <p class="text-sm mt-1">내신 평균 <b>${state.gpa.toFixed(2)}등급</b></p>
+    <details class="text-sm"><summary class="cursor-pointer text-indigo-700">시험별 내신 보기</summary><table class="w-full text-center">${exams}</table></details>
+    ${isJeongsi ? table('수능', state.finalCsat) : table('최근 모의고사', state.latestMock)}
+  </div>`;
+}
+const addReport = isJeongsi => document.querySelector('#app > div').insertAdjacentHTML('afterend', report(isJeongsi));
+const apply2 = renderSusiApply;
+renderSusiApply = () => { apply2(); addReport(false); };
+const jeongsi1 = renderJeongsiApply;
+renderJeongsiApply = () => { jeongsi1(); addReport(true); };
+})();
+
+/* ===== 뽀짝 테마 ===== */
+(() => {
+const font = document.createElement('link');
+font.rel = 'stylesheet';
+font.href = 'https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap';
+const css = document.createElement('style');
+css.textContent = `
+* { font-family: 'Gowun Dodum', sans-serif !important; }
+h1, h2, h3, button, .font-black, .font-black * { font-family: 'Jua', sans-serif !important; font-weight: 400 !important; letter-spacing: .01em; }
+body { color: #4a3b5c !important; background: #fff0f6 radial-gradient(#ffd6e7 3px, transparent 4px) 0 0 / 28px 28px !important; }
+.navy-grad { background: #ffd3e2 !important; border: 3px solid #4a3b5c; box-shadow: 0 6px 0 #4a3b5c; position: relative; }
+.navy-grad, .navy-grad .text-white, .navy-grad [class*="text-slate-"], .navy-grad [class*="text-indigo-"], .navy-grad .text-amber-300 { color: #4a3b5c !important; }
+.navy-grad [class*="bg-white/"] { background: #fffc !important; }
+.navy-grad [class*="bg-purple-500"] { background: #e2d4ff !important; }
+.navy-grad [class*="bg-pink-500"], .navy-grad .bg-rose-400 { background: #ffb3cd !important; }
+/* 헤더 위에 빼꼼 나온 얼굴 */
+div.navy-grad:first-child { margin-top: 30px; }
+div.navy-grad:first-child::before { content: '•ᴗ•'; position: absolute; top: -31px; right: 36px; width: 66px; height: 31px; text-align: center; line-height: 34px; font-size: 18px; background: #ffd3e2; border: 3px solid #4a3b5c; border-bottom: 0; border-radius: 40px 40px 0 0; }
+.card-shadow { border: 3px solid #4a3b5c !important; box-shadow: 0 5px 0 #e7b8d0 !important; border-radius: 32px !important; }
+.navy-grad.card-shadow { box-shadow: 0 6px 0 #4a3b5c !important; }
+[class*="rounded-2xl"] { border-radius: 26px !important; }
+[class*="rounded-xl"] { border-radius: 999px !important; }
+button[class*="text-left"] { border-radius: 26px !important; }
+button { box-shadow: 0 4px 0 #4a3b5c22; transition: transform .1s; }
+button:active:not(:disabled) { transform: translateY(3px); box-shadow: none; }
+.bg-indigo-600 { background: #ff6f9f !important; }
+.bg-emerald-600 { background: #2fae86 !important; }
+.bg-slate-900, .bg-slate-800 { background: #7a6197 !important; }
+.text-indigo-700, .text-indigo-600 { color: #d63f77 !important; }
+[class*="border-indigo-"] { border-color: #ff7aa8 !important; }
+[class*="bg-indigo-50"] { background: #ffe8f0 !important; }
+.bg-slate-50 { background: #fff8fb !important; }
+.bg-slate-200\\/80 { background: #e9defa !important; border-radius: 999px !important; }
+.h-2\\.5 { height: 16px !important; border: 2px solid #4a3b5c; }
+.bg-emerald-500 { background: #7fdcb5 !important; }
+.bg-amber-400 { background: #ffd966 !important; }
+input, select { border: 3px solid #4a3b5c !important; border-radius: 999px !important; }
+:focus-visible { outline: 3px solid #5aa9ff; outline-offset: 2px; }
+`;
+document.head.append(font, css);
+})();
+
+/* ===== 추가 수정 ===== */
+(() => {
+// 알림: 크고 오래
+showToast = (msg, type = 'info') => {
+  const root = document.getElementById('toast-root');
+  root.style.cssText = 'top:16px;bottom:auto;width:min(92vw,520px)';
+  const color = { info: '#fff', success: '#c9f3e1', warn: '#ffecaa', danger: '#ffc2d1' }[type] || '#fff';
+  const el = document.createElement('div');
+  el.className = 'animate-pop text-center text-lg font-black px-5 py-4';
+  el.style.cssText = `background:${color};color:#4a3b5c;border:3px solid #4a3b5c;border-radius:26px`;
+  el.textContent = msg;
+  root.appendChild(el);
+  while (root.children.length > 4) root.firstChild.remove();
+  setTimeout(() => el.remove(), 6000);
+};
+
+// 표지에서 전교생 수 숨기기
+const startScreen0 = renderStartScreen;
+renderStartScreen = () => {
+  startScreen0();
+  const b = [...document.querySelectorAll('#app span')].find(x => x.textContent.includes('전교생'));
+  if (b) b.textContent = '하성고등학교 · 5등급제 반영';
+};
+
+// 동아리가 없으면 동아리 활동 불가
+const noClub = () => !state.creativeClub && !state.autoClub;
+const actions0 = renderActionTab;
+renderActionTab = () => noClub()
+  ? actions0().replace(`<button onclick="doMonthAction('club')"`, `<button disabled style="opacity:.4" onclick="doMonthAction('club')"`)
+  : actions0();
+const action4 = doMonthAction;
+doMonthAction = id => {
+  if (id === 'club' && noClub()) return showToast('아직 가입한 동아리가 없어.', 'warn');
+  action4(id);
+};
+
+// 검색: 화면을 다시 그리지 않고 목록만 거르기 (한글 입력 끊김 해결)
+function searchable(render) {
+  return () => {
+    const q = activeUnivFilter.search;
+    activeUnivFilter.search = '';
+    render();
+    activeUnivFilter.search = q;
+    const input = document.querySelector('#app input[type="text"]');
+    const rows = [...document.querySelector('#app .max-h-\\[460px\\]').children];
+    const filter = () => {
+      const key = activeUnivFilter.search.trim().toLowerCase();
+      rows.forEach(row => {
+        const id = row.querySelector('button').getAttribute('onclick').match(/'(.+?)'/)[1];
+        const u = UNIVERSITIES.find(x => x.id === id);
+        row.style.display = (u.name + u.region).toLowerCase().includes(key) ? '' : 'none';
+      });
+    };
+    input.removeAttribute('oninput');
+    input.value = q;
+    input.oninput = () => { activeUnivFilter.search = input.value; filter(); };
+    filter();
+  };
+}
+renderSusiApply = searchable(renderSusiApply);
+renderJeongsiApply = searchable(renderJeongsiApply);
+
+// 합격선 완화
+UNIVERSITIES.forEach(u => {
+  u.gyogwaCut = +(u.gyogwaCut * 1.1).toFixed(2);
+  u.hakjongCut = +(u.hakjongCut * 1.1).toFixed(2);
+  u.jeongsiCut -= 2.5;
+  u.saenggibuReq -= 6;
+});
+
+// 천운: 불합격도 1.5% 확률로 합격
+const MIRACLE = 0.015;
+const lucky = r => r.status === '불합격' && Math.random() < MIRACLE;
+const susiSubmit0 = submitSusiAndTakeCsat;
+submitSusiAndTakeCsat = () => {
+  susiSubmit0();
+  state.susiResults.filter(lucky).forEach(r => {
+    r.status = '최초합격';
+    r.detail = '천운! 기적처럼 합격했어!';
+  });
+  state.jeongsiLocked = state.susiResults.some(r => ['최초합격', '충원합격'].includes(r.status) && r.locksJeongsi);
+  saveGame();
+  renderApp();
+};
+const jeongsiSubmit0 = submitJeongsi;
+submitJeongsi = () => {
+  jeongsiSubmit0();
+  state.jeongsiResults.filter(lucky).forEach(r => r.status = '최초합격');
+  saveGame();
+  renderApp();
+};
+
+// 새 학년 3월마다 희망 진로 다시 정하기
+const advance0 = advanceMonth;
+advanceMonth = () => {
+  advance0();
+  if (state.phase !== 'school' || state.month !== 3) return;
+  openModal(`<h3 class="text-lg font-black mb-1">${state.grade}학년 희망 진로</h3>
+    <p class="text-sm mb-3">새 학년이야. 진로를 다시 정해줘.</p>
+    <div class="flex flex-wrap gap-2">${MAJORS.map(m => `<button data-id="${m.id}" class="major px-4 py-2 rounded-xl border-2 ${m.id === state.major ? 'bg-slate-900 text-white' : ''}">${m.label}</button>`).join('')}</div>`);
+  document.querySelectorAll('.major').forEach(b => b.onclick = () => {
+    state.major = b.dataset.id;
+    closeModal();
+    saveGame();
+    renderApp();
+  });
+};
+
+// 1학년 탐구 = 통합사회, 통합과학
+const gradesTab1 = renderGradesTab;
+renderGradesTab = () => state.grade !== 1 ? gradesTab1() : gradesTab1().replace(
+  /<tr>\s*<td class="py-2\.5 font-bold">탐구<\/td>[\s\S]*?<\/tr>/,
+  row => row.replace('>탐구<', '>통합사회<') + row.replace('>탐구<', '>통합과학<'));
+const mock2 = showMockModal;
+showMockModal = () => {
+  mock2();
+  if (state.grade !== 1) return;
+  const p = [...document.querySelectorAll('#modal-root p')].find(x => x.textContent === '탐구');
+  if (!p) return;
+  p.textContent = '통합사회';
+  const card = p.parentElement.cloneNode(true);
+  const [title, grade, pct] = card.children;
+  title.textContent = '통합과학';
+  grade.textContent = state.latestMock.grades.inq2 + '등급';
+  pct.textContent = `백분위 ${state.latestMock.percentiles.inq2}%`;
+  p.parentElement.after(card);
+};
+})();
+
+/* ===== 모의고사·수능 등급 조정 ===== */
+(() => {
+const mock3 = computeMockResult;
+computeMockResult = (stats, grade, ...rest) => {
+  const s = { ...stats };
+  ['kor', 'math', 'eng', 'inq'].forEach(k => s[k] -= 5 + (grade - 1) * 1.5);
+  return mock3(s, grade, ...rest);
+};
+UNIVERSITIES.forEach(u => u.jeongsiCut -= 3); // 수능 점수가 낮아진 만큼 정시 합격선 보정
+})();
+
+/* ===== 번아웃 → 다음 내신 시험 석차 하락 ===== */
+(() => {
+const toast0 = showToast;
+showToast = (msg, type) => {
+  if (state && msg.includes('번아웃')) {
+    state.slump = true;
+  }
+  toast0(msg, type);
+};
+})();
+
+/* 표지 기숙사 항목 문구 정리 */
+(() => {
+const start2 = renderStartScreen;
+renderStartScreen = () => {
+  start2();
+  document.querySelectorAll('#app label').forEach(l => l.textContent = l.textContent.replace(' (성적 무관 지망제)', ''));
+};
+})();
+</script>
+
+</body>
+</html>
